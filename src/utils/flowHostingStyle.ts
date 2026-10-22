@@ -1,4 +1,5 @@
 import { env } from '../env';
+import { getOriginWithBasePath } from '../shared/basePath';
 import { logger } from './logger';
 import type { ThemeFlavor } from './favicon';
 import { fromCssString, isPaletteColorRef, readCssVars } from './stringUtils';
@@ -29,7 +30,7 @@ const shadowCss = (preset?: ShadowPreset) => {
 /** Where the flow component loads the project's static files from (index.tsx hands it the same base). */
 const getContentBaseUrl = () =>
 	env.REACT_APP_CONTENT_BASE_URL?.startsWith('/')
-		? window.location.origin + env.REACT_APP_CONTENT_BASE_URL
+		? getOriginWithBasePath() + env.REACT_APP_CONTENT_BASE_URL
 		: env.REACT_APP_CONTENT_BASE_URL;
 
 // The published style is the same file the flow component loads. Each flavor holds its globals as
