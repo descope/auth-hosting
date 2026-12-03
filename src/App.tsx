@@ -25,6 +25,7 @@ import {
 import {
 	isFaviconUrlSecure,
 	resolveFaviconUrl,
+	resolveFlowHostingFavicon,
 	resolveThemeFlavor
 } from './utils/favicon';
 import {
@@ -151,24 +152,26 @@ const App = () => {
 
 		logger.log('URL is secure, fetching favicon...');
 
-		// If ssoAppId is not provided, fallback to using the default favicon URL.
-		let existingFaviconUrl = defaultFaviconUrl;
-		if (ssoAppId) {
-			logger.log('Checking custom favicon for ssoAppId:', ssoAppId);
-			const faviconStyleId =
-				urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
-			const themeFlavor = resolveThemeFlavor(
-				urlParams.get('theme') || env.DESCOPE_FLOW_THEME
-			);
-			existingFaviconUrl = await resolveFaviconUrl({
-				perAppUrl: faviconUrl,
-				projectId,
-				styleId: faviconStyleId,
-				themeFlavor,
-				faviconUrlTemplate,
-				defaultFaviconUrl
-			});
-		}
+		const faviconStyleId = urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
+		const themeFlavor = resolveThemeFlavor(
+			urlParams.get('theme') || env.DESCOPE_FLOW_THEME
+		);
+		const existingFaviconUrl = ssoAppId
+			? await resolveFaviconUrl({
+					perAppUrl: faviconUrl,
+					projectId,
+					styleId: faviconStyleId,
+					themeFlavor,
+					faviconUrlTemplate,
+					defaultFaviconUrl
+				})
+			: await resolveFlowHostingFavicon({
+					projectId,
+					styleId: faviconStyleId,
+					themeFlavor,
+					faviconUrlTemplate,
+					defaultFaviconUrl
+				});
 
 		let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
 		if (!link) {

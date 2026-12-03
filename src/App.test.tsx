@@ -659,6 +659,89 @@ describe('App component', () => {
 			);
 		});
 
+		describe('flow hosting favicon (no app)', () => {
+			const styleFavicon = 'data:image/png;base64,BBBB';
+			const headIcon = () =>
+				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
+				(document.head.querySelector("link[rel~='icon']") as HTMLLinkElement)
+					?.href;
+
+			beforeEach(() => {
+				env.REACT_APP_DEFAULT_FAVICON_URL =
+					'https://example.com/default-favicon.ico';
+				env.REACT_APP_FAVICON_URL_TEMPLATE =
+					'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+			});
+
+			const setSearch = (search: string) =>
+				Object.defineProperty(window, 'location', {
+					value: { ...window.location, search, pathname: '/test' },
+					writable: true
+				});
+
+			const styleJson = (logo: Record<string, string>) => ({
+				ok: true,
+				status: 200,
+				json: async () => ({ light: { components: { logo } } })
+			});
+
+			it('should use the default style flow hosting favicon', async () => {
+				setSearch('');
+				mockFetch.mockResolvedValue(
+					styleJson({ '--descope-flow-hosting-favicon-url': styleFavicon })
+				);
+
+				render(<App />);
+
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				expect(mockFetch).toHaveBeenCalledWith(
+					expect.stringMatching(/\/theme\.json$/)
+				);
+			});
+
+			it('should read the flow hosting favicon of the named style', async () => {
+				setSearch('?style=brand');
+				mockFetch.mockResolvedValue(
+					styleJson({ '--descope-flow-hosting-favicon-url': styleFavicon })
+				);
+
+				render(<App />);
+
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				expect(mockFetch).toHaveBeenCalledWith(
+					expect.stringMatching(/\/brand\.json$/)
+				);
+			});
+
+			it('should ignore the federated apps favicon and use the default', async () => {
+				setSearch('');
+				mockFetch.mockResolvedValue(
+					styleJson({ '--descope-fed-apps-favicon-url': styleFavicon })
+				);
+
+				render(<App />);
+
+				await waitFor(() =>
+					expect(headIcon()).toBe('https://example.com/default-favicon.ico')
+				);
+			});
+
+			it('should ignore the flow hosting favicon for an app link', async () => {
+				setSearch('?sso_app_id=testSsoAppId&style=brand');
+				mockFetch.mockImplementation(async (url: string) =>
+					url.endsWith('.json')
+						? styleJson({ '--descope-flow-hosting-favicon-url': styleFavicon })
+						: { ok: false, status: 404 }
+				);
+
+				render(<App />);
+
+				await waitFor(() =>
+					expect(headIcon()).toBe('https://example.com/default-favicon.ico')
+				);
+			});
+		});
+
 		describe('per-app favicon by theme', () => {
 			const appFavicon =
 				'https://example.com/P1234567890123456789012345678901/testSsoAppId/assets/favicon.ico';
