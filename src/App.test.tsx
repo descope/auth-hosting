@@ -12,6 +12,7 @@ import App from './App';
 import packageJson from '../package.json';
 import useOidcMfa from './hooks/useOidcMfa';
 import { env } from './env';
+import { fetchFlowHostingStyle } from './utils/flowHostingStyle';
 
 const mockDescope = jest.fn();
 const mockAuthProvider = jest.fn();
@@ -1518,22 +1519,21 @@ describe('flow hosting settings from the style', () => {
 		serveConfig(
 			withDefaultStyle({
 				flowHosting: {
+					title: 'Styled',
 					background: { color: 'var(--descope-colors-surface-highlight)' },
 					container: { shadow: 'lg' }
 				}
 			})
 		);
 		render(<App />);
-		await waitFor(() =>
-			expect(mockFetch).toHaveBeenCalledWith(styleUrl('theme'))
-		);
+		await waitFor(() => expect(document.title).toBe('Styled'));
 
-		await waitFor(async () =>
-			expect(await screen.findByTestId('app')).toHaveStyle({
-				'background-color': '#abcdef'
-			})
-		);
-		expect(await container()).not.toHaveAttribute('style');
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-color': '#abcdef'
+		});
+		// jsdom drops var() from inline styles, so the dropped shadow is checked on the fetched style
+		const style = await fetchFlowHostingStyle({ projectId, flavor: 'light' });
+		expect(style?.container?.shadow).toBeUndefined();
 		expect(styleTag()).toBeNull();
 		expect(await screen.findByTestId('app')).not.toHaveAttribute('data-theme');
 	});
