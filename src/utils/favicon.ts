@@ -49,14 +49,18 @@ const resolveThemeFlavor = (theme?: string | null): ThemeFlavor => {
 		: 'light';
 };
 
-// The federated-app favicon is stored on the style's logo component, per flavor. It is a
-// distinct slot from the admin portal favicon (--descope-favicon-url). The published style
-// JSON keeps it either as a CSS variable inside the rendered component host
-// (`--descope-fed-apps-favicon-url:url(<dataURI>)`) or as the raw logo key; read both so
-// the parse survives either shape.
+// Style favicons are stored on the style's logo component, per flavor, each in its own slot:
+// federated-app logins and hosted flow pages, both distinct from the admin portal favicon
+// (--descope-favicon-url). The published style JSON keeps a slot either as a CSS variable
+// inside the rendered component host (`<key>:url(<dataURI>)`) or as the raw logo key; read
+// both so the parse survives either shape.
+const FED_APPS_FAVICON_KEY = '--descope-fed-apps-favicon-url';
+const FLOW_HOSTING_FAVICON_KEY = '--descope-flow-hosting-favicon-url';
+
 const faviconForFlavor = (
 	style: unknown,
-	flavor: ThemeFlavor
+	flavor: ThemeFlavor,
+	key: string
 ): string | undefined => {
 	const components = (
 		style as Record<string, { components?: Record<string, any> }>
@@ -64,14 +68,16 @@ const faviconForFlavor = (
 	if (!components) return undefined;
 
 	const host = components['descope-logo']?.host;
+	const keyAt = typeof host === 'string' ? host.indexOf(`${key}:`) : -1;
 	const fromHost =
-		typeof host === 'string'
-			? host
-					.match(/--descope-fed-apps-favicon-url:\s*url\(([^)]+)\)/)?.[1]
+		keyAt < 0
+			? undefined
+			: host
+					.slice(keyAt + key.length + 1)
+					.match(/^\s*url\(([^)]+)\)/)?.[1]
 					?.trim()
-					.replace(/^['"]|['"]$/g, '')
-			: undefined;
-	const fromRaw = components.logo?.['--descope-fed-apps-favicon-url'];
+					.replace(/^['"]|['"]$/g, '');
+	const fromRaw = components.logo?.[key];
 
 	const favicon = fromHost || fromRaw;
 	return typeof favicon === 'string' && favicon.startsWith('data:')
@@ -80,8 +86,28 @@ const faviconForFlavor = (
 };
 
 // Falls back to the light flavor when the wanted one has no favicon.
-const extractStyleFavicon = (style: unknown, flavor: ThemeFlavor) =>
-	faviconForFlavor(style, flavor) ?? faviconForFlavor(style, 'light');
+const extractStyleFavicon = (
+	style: unknown,
+	flavor: ThemeFlavor,
+	key: string
+) =>
+	faviconForFlavor(style, flavor, key) ?? faviconForFlavor(style, 'light', key);
+
+// The style JSON sits beside the per-app favicon: same base, the app segment replaced by
+// "<styleId>.json". Undefined when the template does not have that shape or is not https.
+const styleJsonUrl = (
+	faviconUrlTemplate: string,
+	projectId: string,
+	styleId: string
+) => {
+	const url = faviconUrlTemplate
+		.replace('{projectId}', projectId)
+		.replace(
+			'{ssoAppId}/assets/favicon.ico',
+			`${encodeURIComponent(styleId)}.json`
+		);
+	return !url.includes('{') && isFaviconUrlSecure(url) ? url : undefined;
+};
 
 const pick = (href: string, source: string) => {
 	logger.log('Favicon source:', source);
@@ -123,25 +149,55 @@ const resolveFaviconUrl = async ({
 		return pick(new URL(perAppUrl).href, 'app');
 	}
 
-	// A named style carries its own favicon per flavor. The style JSON sits beside the
-	// per-app favicon: same base, the app segment replaced by "<styleId>.json".
-	if (styleId) {
-		const styleUrl = faviconUrlTemplate
-			.replace('{projectId}', projectId)
-			.replace(
-				'{ssoAppId}/assets/favicon.ico',
-				`${encodeURIComponent(styleId)}.json`
-			);
-		if (!styleUrl.includes('{') && isFaviconUrlSecure(styleUrl)) {
-			const favicon = extractStyleFavicon(
-				await fetchJson(styleUrl),
-				themeFlavor
-			);
-			if (favicon) return pick(favicon, 'style-json');
-		}
+	// A named style carries its own favicon per flavor
+	const styleUrl =
+		styleId && styleJsonUrl(faviconUrlTemplate, projectId, styleId);
+	if (styleUrl) {
+		const favicon = extractStyleFavicon(
+			await fetchJson(styleUrl),
+			themeFlavor,
+			FED_APPS_FAVICON_KEY
+		);
+		if (favicon) return pick(favicon, 'style-json');
 	}
 
 	return pick(new URL(defaultFaviconUrl).href, 'default');
 };
 
-export { isFaviconUrlSecure, resolveThemeFlavor, resolveFaviconUrl };
+/** The favicon of a hosted flow page opened without an app: the style's flow hosting favicon, else the default. */
+const resolveFlowHostingFavicon = async ({
+	projectId,
+	styleId,
+	themeFlavor,
+	faviconUrlTemplate,
+	defaultFaviconUrl
+}: {
+	projectId: string;
+	styleId: string;
+	themeFlavor: ThemeFlavor;
+	faviconUrlTemplate: string;
+	defaultFaviconUrl: string;
+}): Promise<string> => {
+	const styleUrl = styleJsonUrl(
+		faviconUrlTemplate,
+		projectId,
+		styleId || 'theme'
+	);
+	if (styleUrl) {
+		const favicon = extractStyleFavicon(
+			await fetchJson(styleUrl),
+			themeFlavor,
+			FLOW_HOSTING_FAVICON_KEY
+		);
+		if (favicon) return pick(favicon, 'flow-hosting-style');
+	}
+	return pick(new URL(defaultFaviconUrl).href, 'default');
+};
+
+export {
+	isFaviconUrlSecure,
+	resolveThemeFlavor,
+	resolveFaviconUrl,
+	resolveFlowHostingFavicon
+};
+export type { ThemeFlavor };
