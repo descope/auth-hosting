@@ -76,13 +76,20 @@ const fetchFlowHostingStyle = async ({
 			(key === 'default' ? config?.cssTemplate : undefined);
 		const flowHosting = style?.[flavor]?.flowHosting;
 		if (!flowHosting || typeof flowHosting !== 'object') return undefined;
-		const usesStyleVars =
-			PALETTE_REF.test(flowHosting.background?.color ?? '') ||
-			!!shadowCss(flowHosting.container?.shadow);
-		if (!usesStyleVars) return flowHosting;
+		const paletteColor = PALETTE_REF.test(flowHosting.background?.color ?? '');
+		const presetShadow = !!shadowCss(flowHosting.container?.shadow);
+		if (!paletteColor && !presetShadow) return flowHosting;
+		const styleCss = await fetchStyleCss(root, projectId, styleId, flavor);
+		if (styleCss) return { ...flowHosting, styleCss };
+		// without the vars these settings would render a transparent page and no shadow
 		return {
 			...flowHosting,
-			styleCss: await fetchStyleCss(root, projectId, styleId, flavor)
+			background: paletteColor
+				? { ...flowHosting.background, color: undefined }
+				: flowHosting.background,
+			container: presetShadow
+				? { ...flowHosting.container, shadow: undefined }
+				: flowHosting.container
 		};
 	} catch (e) {
 		logger.error('Error fetching flow hosting style:', e);

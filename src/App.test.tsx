@@ -1514,10 +1514,12 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('leaves the page as it was when the style palette cannot be fetched', async () => {
+		env.DESCOPE_BG_COLOR = '#abcdef';
 		serveConfig(
 			withDefaultStyle({
 				flowHosting: {
-					background: { color: 'var(--descope-colors-surface-highlight)' }
+					background: { color: 'var(--descope-colors-surface-highlight)' },
+					container: { shadow: 'lg' }
 				}
 			})
 		);
@@ -1526,6 +1528,12 @@ describe('flow hosting settings from the style', () => {
 			expect(mockFetch).toHaveBeenCalledWith(styleUrl('theme'))
 		);
 
+		await waitFor(async () =>
+			expect(await screen.findByTestId('app')).toHaveStyle({
+				'background-color': '#abcdef'
+			})
+		);
+		expect(await container()).not.toHaveAttribute('style');
 		expect(styleTag()).toBeNull();
 		expect(await screen.findByTestId('app')).not.toHaveAttribute('data-theme');
 	});
