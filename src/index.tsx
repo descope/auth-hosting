@@ -1,12 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import { env } from './env';
 import Error from './Error';
+import { getContentBaseUrl } from './utils/flowHostingStyle';
 
-const contentBaseUrl = env.REACT_APP_CONTENT_BASE_URL?.startsWith('/')
-	? window.location.origin + env.REACT_APP_CONTENT_BASE_URL
-	: env.REACT_APP_CONTENT_BASE_URL;
+const contentBaseUrl = getContentBaseUrl();
 
 if (contentBaseUrl) {
 	localStorage.setItem('base.content.url', contentBaseUrl);

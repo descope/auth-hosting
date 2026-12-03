@@ -145,3 +145,4 @@ const resolveFaviconUrl = async ({
 };
 
 export { isFaviconUrlSecure, resolveThemeFlavor, resolveFaviconUrl };
+export type { ThemeFlavor };

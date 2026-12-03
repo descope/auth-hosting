@@ -1,7 +1,13 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useCallback, CSSProperties } from 'react';
+import React, {
+	useEffect,
+	useMemo,
+	useCallback,
+	useState,
+	CSSProperties
+} from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -21,6 +27,11 @@ import {
 	resolveFaviconUrl,
 	resolveThemeFlavor
 } from './utils/favicon';
+import {
+	fetchFlowHostingStyle,
+	FlowHostingStyle,
+	shadowCss
+} from './utils/flowHostingStyle';
 import { addAuthHostingHeader } from './shared/authHostingHeader';
 import { projectRegex } from './shared/projectRegex';
 
@@ -42,13 +53,15 @@ const normalizeBackgroundParam = (
 const getSizingValue = ({
 	urlParams,
 	key,
+	styleValue,
 	envVar
 }: {
 	urlParams: URLSearchParams;
 	key: string;
+	styleValue?: string;
 	envVar: string;
 }) => {
-	const value = urlParams.get(key) ?? env[envVar];
+	const value = urlParams.get(key) ?? styleValue ?? env[envVar];
 	if (value === undefined) return undefined;
 
 	const [match, amount, unit] = /^(\d+)(px|%)$/.exec(value ?? '') ?? [];
@@ -174,16 +187,44 @@ const App = () => {
 		updateFavicon();
 	}, [updateFavicon]);
 
-	const title = urlParams.get('title');
+	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
-	// Update the document title when provided via the title query param
+	const flavor = resolveThemeFlavor(
+		urlParams.get('theme') || env.DESCOPE_FLOW_THEME
+	);
+
+	// Settings from the style fill in for any URL param that is not set
+	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
+	useEffect(() => {
+		let active = true;
+		fetchFlowHostingStyle({ projectId, styleId, flavor }).then((style) => {
+			if (active) setHostingStyle(style);
+		});
+		return () => {
+			active = false;
+		};
+	}, [projectId, styleId, flavor]);
+
+	// Palette colors and shadow sizes resolve against the style's own CSS vars,
+	// loaded here and scoped by the data-theme the page root carries
+	const styleCss = hostingStyle?.styleCss;
+	useEffect(() => {
+		if (!styleCss) return undefined;
+		const el = document.createElement('style');
+		el.setAttribute('data-flow-hosting-style', '');
+		el.textContent = styleCss;
+		document.head.appendChild(el);
+		return () => el.remove();
+	}, [styleCss]);
+
+	const title = urlParams.get('title') || hostingStyle?.title;
+
+	// Update the document title when provided via the title query param or the style
 	useEffect(() => {
 		if (title) {
 			document.title = title;
 		}
 	}, [title]);
-
-	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
 	const flowId =
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
@@ -198,7 +239,11 @@ const App = () => {
 	const tenantId = urlParams.get('tenant') || env.DESCOPE_TENANT_ID;
 
 	const background = normalizeBackgroundParam(
-		urlParams.get('bg') || env.DESCOPE_BG || env.DESCOPE_BG_COLOR
+		urlParams.get('bg') ||
+			hostingStyle?.background?.image ||
+			hostingStyle?.background?.color ||
+			env.DESCOPE_BG ||
+			env.DESCOPE_BG_COLOR
 	);
 
 	const storeLastAuthUser =
@@ -260,16 +305,26 @@ const App = () => {
 			flowId === 'saml-config' ||
 			flowId === 'sso-config';
 
-		const shadow = urlParams.get('shadow') !== 'false';
+		const shadowParam = urlParams.get('shadow');
+		const stylePreset =
+			shadowParam === null ? hostingStyle?.container?.shadow : undefined;
+		const shadow =
+			shadowParam !== null ? shadowParam !== 'false' : stylePreset !== 'none';
 
+		// A style size would turn off the wide layout, which these pages need
+		const styleContainer = isWideContainer
+			? undefined
+			: hostingStyle?.container;
 		const width = getSizingValue({
 			urlParams,
 			key: 'width',
+			styleValue: styleContainer?.width,
 			envVar: 'REACT_APP_FLOW_WIDTH'
 		});
 		const height = getSizingValue({
 			urlParams,
 			key: 'height',
+			styleValue: styleContainer?.height,
 			envVar: 'REACT_APP_FLOW_HEIGHT'
 		});
 		const hasWidthHeight = width !== undefined || height !== undefined;
@@ -284,11 +339,12 @@ const App = () => {
 		// This is sensitive to mobile
 		const css: CSSProperties = {
 			width: width !== undefined ? `min(${width}, 100dvw)` : undefined,
-			minHeight: height !== undefined ? `min(${height}, 100dvh)` : undefined
+			minHeight: height !== undefined ? `min(${height}, 100dvh)` : undefined,
+			boxShadow: shadowCss(stylePreset)
 		};
 
 		return { containerCss: css, containerClasses: classes };
-	}, [urlParams, flowId]);
+	}, [urlParams, flowId, hostingStyle]);
 
 	const client = useMemo(() => getClientParams(urlParams), [urlParams]);
 
@@ -349,7 +405,12 @@ const App = () => {
 			storeLastAuthenticatedUser={storeLastAuthUser}
 			persistTokens={persistTokens}
 		>
-			<div className="app" style={bodyCss} data-testid="app">
+			<div
+				className="app"
+				style={bodyCss}
+				data-testid="app"
+				data-theme={styleCss ? flavor : undefined}
+			>
 				{!done && projectId && flowId && (
 					<div
 						className={containerClasses}
