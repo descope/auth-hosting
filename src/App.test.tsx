@@ -1418,6 +1418,47 @@ describe('flow hosting settings from the style', () => {
 		expect(await container()).not.toHaveAttribute('style');
 	});
 
+	it('uses the wide layout when the style asks for it', async () => {
+		serveConfig(
+			withDefaultStyle({
+				flowHosting: { title: 'Styled', container: { wide: true } }
+			})
+		);
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).toHaveClass('descope-wide-container');
+		expect(await container()).not.toHaveClass('descope-login-container');
+	});
+
+	it('lets wide=false win over the style wide layout', async () => {
+		atSearch('?wide=false');
+		serveConfig(
+			withDefaultStyle({
+				flowHosting: { title: 'Styled', container: { wide: true } }
+			})
+		);
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).toHaveClass('descope-login-container');
+		expect(await container()).not.toHaveClass('descope-wide-container');
+	});
+
+	it('lets a style size turn off the style wide layout', async () => {
+		serveConfig(
+			withDefaultStyle({
+				flowHosting: { container: { wide: true, width: '500px' } }
+			})
+		);
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' })
+		);
+		expect(await container()).not.toHaveClass('descope-wide-container');
+	});
+
 	it('reads the style named in the URL, not the default style', async () => {
 		atSearch('?style=brand');
 		serveConfig({

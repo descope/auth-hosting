@@ -8,7 +8,12 @@ type ShadowPreset = 'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 type FlowHostingStyle = {
 	title?: string;
 	background?: { color?: string; image?: string };
-	container?: { width?: string; height?: string; shadow?: ShadowPreset };
+	container?: {
+		width?: string;
+		height?: string;
+		shadow?: ShadowPreset;
+		wide?: boolean;
+	};
 	/** The flavor's CSS vars from the published style, present when a setting references them */
 	styleCss?: string;
 };
