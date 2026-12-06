@@ -1226,7 +1226,6 @@ describe('opened as a widget popup', () => {
 describe('flow hosting settings from the style', () => {
 	const contentBase = 'https://static.descope.test/pages';
 	const projectId = 'P1234567890123456789012345678901';
-	const configUrl = `${contentBase}/${projectId}/v2-beta/config.json`;
 
 	const atSearch = (search: string) => {
 		Object.defineProperty(window, 'location', {
@@ -1242,30 +1241,60 @@ describe('flow hosting settings from the style', () => {
 		});
 	};
 
-	// config.json as orchestrationservice publishes it: styles[<style>][<flavor>]
-	const serveConfig = (
-		config: unknown,
-		files: Record<string, unknown> = {}
-	) => {
-		const served: Record<string, unknown> = { [configUrl]: config, ...files };
-		mockFetch.mockImplementation(async (url: string) =>
-			url in served
-				? { ok: true, status: 200, json: async () => served[url] }
-				: { ok: false, status: 404 }
-		);
-	};
 	const styleUrl = (styleId: string) =>
 		`${contentBase}/${projectId}/v2-beta/${styleId}.json`;
+
+	// globals.flowHosting as the style compiler publishes it: one CSS var per setting, with the
+	// title and image stored by the console as quoted CSS strings
+	type Settings = Record<string, unknown>;
+	const flatten = (obj: Settings, path: string[] = []): [string[], unknown][] =>
+		Object.entries(obj).flatMap(([key, value]) =>
+			value && typeof value === 'object'
+				? flatten(value as Settings, [...path, key])
+				: [[[...path, key], value] as [string[], unknown]]
+		);
+	const QUOTED = ['title', 'image'];
+	const globalsCss = (flavor: string, flowHosting: Settings, extra = '') =>
+		`[data-theme=${flavor}]{${extra}${flatten(flowHosting)
+			.map(([path, value]) => {
+				const name = path
+					.map((p) => p.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase())
+					.join('-');
+				const css = QUOTED.includes(path[path.length - 1])
+					? JSON.stringify(value)
+					: String(value);
+				return `--descope-flow-hosting-${name}:${css}`;
+			})
+			.join(';')}}`;
+
+	// styleId -> flavor -> the flavor's compiled globals CSS
+	const serveStyles = (styles: Record<string, Record<string, string>>) => {
+		mockFetch.mockImplementation(async (url: string) => {
+			const styleId = Object.keys(styles).find((id) => url === styleUrl(id));
+			return styleId
+				? {
+						ok: true,
+						status: 200,
+						json: async () =>
+							Object.fromEntries(
+								Object.entries(styles[styleId]).map(([flavor, globals]) => [
+									flavor,
+									{ globals, components: {} }
+								])
+							)
+					}
+				: { ok: false, status: 404 };
+		});
+	};
+	const withDefaultStyle = (light: Settings, extra = '') =>
+		serveStyles({ theme: { light: globalsCss('light', light, extra) } });
+
 	const styleTag = () =>
 		// eslint-disable-next-line testing-library/no-node-access -- the style vars live in <head>
 		document.head.querySelector('style[data-flow-hosting-style]');
-	const withDefaultStyle = (light: unknown, dark: unknown = {}) => ({
-		styles: { default: { light, dark } }
-	});
-
 	const container = () => screen.findByTestId('descope-component');
-	const configFetched = () =>
-		waitFor(() => expect(mockFetch).toHaveBeenCalledWith(configUrl));
+	const styleFetched = (styleId = 'theme') =>
+		waitFor(() => expect(mockFetch).toHaveBeenCalledWith(styleUrl(styleId)));
 
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -1299,34 +1328,34 @@ describe('flow hosting settings from the style', () => {
 	};
 
 	it('keeps the page as it was when the style has no flow hosting settings', async () => {
-		serveConfig({
-			styles: { default: { light: { fonts: {} }, dark: { fonts: {} } } }
+		serveStyles({
+			theme: {
+				light: '[data-theme=light]{--descope-colors-primary-main:#006af5}'
+			}
 		});
 		render(<App />);
-		await configFetched();
+		await styleFetched();
 		await expectDefaultLook();
 	});
 
-	it('keeps the page as it was when config.json cannot be fetched', async () => {
+	it('keeps the page as it was when the style cannot be fetched', async () => {
 		mockFetch.mockRejectedValue(new Error('offline'));
 		render(<App />);
-		await configFetched();
+		await styleFetched();
 		await expectDefaultLook();
 	});
 
-	it('does not fetch config.json when no content base url is configured', async () => {
+	it('does not fetch the style when no content base url is configured', async () => {
 		delete env.REACT_APP_CONTENT_BASE_URL;
 		render(<App />);
 		await expectDefaultLook();
 		expect(mockFetch).not.toHaveBeenCalledWith(
-			expect.stringContaining('config.json')
+			expect.stringContaining('/v2-beta/')
 		);
 	});
 
 	it('applies only the background when only the background is set', async () => {
-		serveConfig(
-			withDefaultStyle({ flowHosting: { background: { color: '#f4f4f4' } } })
-		);
+		withDefaultStyle({ background: { color: '#f4f4f4' } });
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1343,9 +1372,7 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('applies only the width when only the width is set, keeping the shadow', async () => {
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { width: '500px' } } })
-		);
+		withDefaultStyle({ container: { width: '500px' } });
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1356,13 +1383,9 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('applies an image background', async () => {
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: {
-					background: { image: 'https://example.com/bg.png', color: 'red' }
-				}
-			})
-		);
+		withDefaultStyle({
+			background: { image: 'https://example.com/bg.png', color: 'red' }
+		});
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1373,22 +1396,47 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('applies the title', async () => {
-		serveConfig(withDefaultStyle({ flowHosting: { title: 'Acme login' } }));
+		withDefaultStyle({ title: 'Acme login' });
 		render(<App />);
 		await waitFor(() => expect(document.title).toBe('Acme login'));
 	});
 
+	it('decodes a title with escaped CSS characters', async () => {
+		serveStyles({
+			theme: {
+				light: String.raw`[data-theme=light]{--descope-flow-hosting-title:"Acme\3b  Inc \7d  \22 x\22  \3c /style\3e ";--descope-flow-hosting-background-color:blue}`
+			}
+		});
+		render(<App />);
+
+		await waitFor(() =>
+			expect(document.title).toBe('Acme; Inc } "x" </style>')
+		);
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-color': 'blue'
+		});
+	});
+
+	it('reads the settings after a quoted title that holds raw CSS characters', async () => {
+		serveStyles({
+			theme: {
+				light:
+					'[data-theme=light]{--descope-flow-hosting-title:"a;b}c";--descope-flow-hosting-container-width:500px}'
+			}
+		});
+		render(<App />);
+
+		await waitFor(() => expect(document.title).toBe('a;b}c'));
+		expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' });
+	});
+
 	it('lets each URL param win over the style for its own setting only', async () => {
 		atSearch('?width=300px&title=From%20URL');
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: {
-					title: 'From style',
-					background: { color: 'blue' },
-					container: { width: '500px', height: '600px' }
-				}
-			})
-		);
+		withDefaultStyle({
+			title: 'From style',
+			background: { color: 'blue' },
+			container: { width: '500px', height: '600px' }
+		});
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1405,11 +1453,9 @@ describe('flow hosting settings from the style', () => {
 
 	it('lets the URL bg win over the style background', async () => {
 		atSearch('?bg=f4f4f4');
-		serveConfig(
-			withDefaultStyle({ flowHosting: { background: { color: 'blue' } } })
-		);
+		withDefaultStyle({ title: 'Styled', background: { color: 'blue' } });
 		render(<App />);
-		await configFetched();
+		await waitFor(() => expect(document.title).toBe('Styled'));
 
 		expect(await screen.findByTestId('app')).toHaveStyle({
 			'background-color': '#f4f4f4'
@@ -1417,9 +1463,7 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('turns the shadow off from the style', async () => {
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { shadow: 'none' } } })
-		);
+		withDefaultStyle({ container: { shadow: 'none' } });
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1430,33 +1474,29 @@ describe('flow hosting settings from the style', () => {
 
 	it('lets shadow=true in the URL win over a style without shadow', async () => {
 		atSearch('?shadow=true');
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { shadow: 'none' } } })
-		);
+		withDefaultStyle({ title: 'Styled', container: { shadow: 'none' } });
 		render(<App />);
-		await configFetched();
+		await waitFor(() => expect(document.title).toBe('Styled'));
 
 		expect(await container()).toHaveClass('descope-base-container');
 	});
 
 	it('lets shadow=false in the URL win over a style with shadow', async () => {
 		atSearch('?shadow=false');
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { shadow: 'lg' } } })
-		);
+		withDefaultStyle({ title: 'Styled', container: { shadow: 'lg' } });
 		render(<App />);
-		await configFetched();
+		await waitFor(() => expect(document.title).toBe('Styled'));
 
 		expect(await container()).not.toHaveClass('descope-base-container');
 	});
 
 	it('loads the style shadow sizes for a shadow preset', async () => {
-		const lightGlobals =
-			'*[data-theme="light"] {--descope-shadow-wide-lg:0 10px 15px -3px;}';
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { shadow: 'lg' } } }),
-			{ [styleUrl('theme')]: { light: { globals: lightGlobals } } }
+		const lightGlobals = globalsCss(
+			'light',
+			{ container: { shadow: 'lg' } },
+			'--descope-shadow-wide-lg:0 10px 15px -3px;'
 		);
+		serveStyles({ theme: { light: lightGlobals } });
 		render(<App />);
 
 		await waitFor(() => expect(styleTag()?.textContent).toBe(lightGlobals));
@@ -1471,14 +1511,10 @@ describe('flow hosting settings from the style', () => {
 	it('lets the style win over the deployment env', async () => {
 		env.REACT_APP_FLOW_WIDTH = '100px';
 		env.DESCOPE_BG = 'red';
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: {
-					background: { color: 'blue' },
-					container: { width: '500px' }
-				}
-			})
-		);
+		withDefaultStyle({
+			background: { color: 'blue' },
+			container: { width: '500px' }
+		});
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1491,22 +1527,16 @@ describe('flow hosting settings from the style', () => {
 
 	it('keeps the wide layout of the SSO setup flows', async () => {
 		env.DESCOPE_FLOW_ID = 'sso-config';
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { width: '500px' } } })
-		);
+		withDefaultStyle({ title: 'Styled', container: { width: '500px' } });
 		render(<App />);
-		await configFetched();
+		await waitFor(() => expect(document.title).toBe('Styled'));
 
 		expect(await container()).toHaveClass('descope-wide-container');
 		expect(await container()).not.toHaveAttribute('style');
 	});
 
 	it('uses the wide layout when the style asks for it', async () => {
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: { title: 'Styled', container: { wide: true } }
-			})
-		);
+		withDefaultStyle({ title: 'Styled', container: { wide: true } });
 		render(<App />);
 		await waitFor(() => expect(document.title).toBe('Styled'));
 
@@ -1516,11 +1546,7 @@ describe('flow hosting settings from the style', () => {
 
 	it('lets wide=false win over the style wide layout', async () => {
 		atSearch('?wide=false');
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: { title: 'Styled', container: { wide: true } }
-			})
-		);
+		withDefaultStyle({ title: 'Styled', container: { wide: true } });
 		render(<App />);
 		await waitFor(() => expect(document.title).toBe('Styled'));
 
@@ -1529,11 +1555,7 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('lets a style size turn off the style wide layout', async () => {
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: { container: { wide: true, width: '500px' } }
-			})
-		);
+		withDefaultStyle({ container: { wide: true, width: '500px' } });
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1544,25 +1566,22 @@ describe('flow hosting settings from the style', () => {
 
 	it('reads the style named in the URL, not the default style', async () => {
 		atSearch('?style=brand');
-		serveConfig({
-			styles: {
-				default: { light: { flowHosting: { background: { color: 'blue' } } } },
-				brand: { light: { fonts: {} } }
-			}
+		serveStyles({
+			theme: { light: globalsCss('light', { background: { color: 'blue' } }) },
+			brand: { light: '[data-theme=light]{--descope-colors-primary-main:#111}' }
 		});
 		render(<App />);
-		await configFetched();
+		await styleFetched('brand');
 		await expectDefaultLook();
+		expect(mockFetch).not.toHaveBeenCalledWith(styleUrl('theme'));
 	});
 
 	it('reads the dark flavor in dark theme', async () => {
 		atSearch('?style=brand&theme=dark');
-		serveConfig({
-			styles: {
-				brand: {
-					light: { flowHosting: { background: { color: 'white' } } },
-					dark: { flowHosting: { background: { color: 'black' } } }
-				}
+		serveStyles({
+			brand: {
+				light: globalsCss('light', { background: { color: 'white' } }),
+				dark: globalsCss('dark', { background: { color: 'black' } })
 			}
 		});
 		render(<App />);
@@ -1575,16 +1594,12 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('loads the style palette on the page for a palette background', async () => {
-		const lightGlobals =
-			'*[data-theme="light"] {--descope-colors-surface-highlight:#f4f5f6;}';
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: {
-					background: { color: 'var(--descope-colors-surface-highlight)' }
-				}
-			}),
-			{ [styleUrl('theme')]: { light: { globals: lightGlobals } } }
+		const lightGlobals = globalsCss(
+			'light',
+			{ background: { color: 'var(--descope-colors-surface-highlight)' } },
+			'--descope-colors-surface-highlight:#f4f5f6;'
 		);
+		serveStyles({ theme: { light: lightGlobals } });
 		render(<App />);
 
 		await waitFor(() => expect(styleTag()?.textContent).toBe(lightGlobals));
@@ -1597,22 +1612,12 @@ describe('flow hosting settings from the style', () => {
 
 	it('loads the named style palette for the dark flavor', async () => {
 		atSearch('?style=brand&theme=dark');
-		const darkGlobals =
-			'*[data-theme="dark"] {--descope-colors-primary-main:#111111;}';
-		serveConfig(
-			{
-				styles: {
-					brand: {
-						dark: {
-							flowHosting: {
-								background: { color: 'var(--descope-colors-primary-main)' }
-							}
-						}
-					}
-				}
-			},
-			{ [styleUrl('brand')]: { dark: { globals: darkGlobals } } }
+		const darkGlobals = globalsCss(
+			'dark',
+			{ background: { color: 'var(--descope-colors-primary-main)' } },
+			'--descope-colors-primary-main:#111111;'
 		);
+		serveStyles({ brand: { dark: darkGlobals } });
 		render(<App />);
 
 		await waitFor(() => expect(styleTag()?.textContent).toBe(darkGlobals));
@@ -1623,9 +1628,7 @@ describe('flow hosting settings from the style', () => {
 	});
 
 	it('does not load the palette for a plain color', async () => {
-		serveConfig(
-			withDefaultStyle({ flowHosting: { background: { color: '#f4f4f4' } } })
-		);
+		withDefaultStyle({ background: { color: '#f4f4f4' } });
 		render(<App />);
 
 		await waitFor(async () =>
@@ -1633,41 +1636,20 @@ describe('flow hosting settings from the style', () => {
 				'background-color': '#f4f4f4'
 			})
 		);
-		expect(mockFetch).not.toHaveBeenCalledWith(styleUrl('theme'));
 		expect(styleTag()).toBeNull();
 		expect(await screen.findByTestId('app')).not.toHaveAttribute('data-theme');
 	});
 
-	it('leaves the page as it was when the style palette cannot be fetched', async () => {
-		env.DESCOPE_BG_COLOR = '#abcdef';
-		serveConfig(
-			withDefaultStyle({
-				flowHosting: {
-					title: 'Styled',
-					background: { color: 'var(--descope-colors-surface-highlight)' },
-					container: { shadow: 'lg' }
-				}
-			})
-		);
-		render(<App />);
-		await waitFor(() => expect(document.title).toBe('Styled'));
-
-		expect(await screen.findByTestId('app')).toHaveStyle({
-			'background-color': '#abcdef'
-		});
-		// jsdom drops var() from inline styles, so the dropped shadow is checked on the fetched style
+	it('ignores an unknown shadow preset', async () => {
+		withDefaultStyle({ container: { shadow: 'huge' } });
 		const style = await fetchFlowHostingStyle({ projectId, flavor: 'light' });
 		expect(style?.container?.shadow).toBeUndefined();
-		expect(styleTag()).toBeNull();
-		expect(await screen.findByTestId('app')).not.toHaveAttribute('data-theme');
 	});
 
 	it('ignores an invalid style size', async () => {
-		serveConfig(
-			withDefaultStyle({ flowHosting: { container: { width: 'calc(1px)' } } })
-		);
+		withDefaultStyle({ title: 'Styled', container: { width: 'calc(1px)' } });
 		render(<App />);
-		await configFetched();
-		await expectDefaultLook();
+		await waitFor(() => expect(document.title).toBe('Styled'));
+		expect(await container()).not.toHaveAttribute('style');
 	});
 });

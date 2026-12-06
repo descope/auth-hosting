@@ -4,7 +4,7 @@ import type { ThemeFlavor } from './favicon';
 
 type ShadowPreset = 'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
-/** The hosted page settings a style carries for one flavor, as published in config.json. */
+/** The hosted page settings a style carries for one flavor, as published in its CSS vars. */
 type FlowHostingStyle = {
 	title?: string;
 	background?: { color?: string; image?: string };
@@ -34,10 +34,6 @@ const getContentBaseUrl = () =>
 		? window.location.origin + env.REACT_APP_CONTENT_BASE_URL
 		: env.REACT_APP_CONTENT_BASE_URL;
 
-// config.json keys the default style "default"; the flow component calls it "theme"
-const toStyleKey = (styleId?: string) =>
-	!styleId || styleId === 'theme' ? 'default' : styleId;
-
 // The published style (the same file the flow component loads) holds each flavor's globals as
 // CSS vars scoped to [data-theme="<flavor>"], with the default globals merged in.
 const fetchStyleCss = async (
@@ -54,8 +50,55 @@ const fetchStyleCss = async (
 	return typeof css === 'string' ? css : undefined;
 };
 
+// The console stores the style's globals.flowHosting settings, which the style compiler turns
+// into --descope-flow-hosting-* vars. Free text (title, image URL) is a quoted CSS string.
+const FLOW_HOSTING_VAR =
+	/--descope-flow-hosting-([a-z-]+):\s*("(?:[^"\\]|\\[\s\S])*"|[^;}]*)/g;
+
+const MAX_CODE_POINT = 0x10ffff;
+
+const fromCssString = (value?: string) => {
+	const quoted = value?.match(/^"((?:[^"\\]|\\[\s\S])*)"$/);
+	if (!quoted) return value;
+	return quoted[1].replace(
+		/\\([0-9a-fA-F]{1,6})\s?|\\([\s\S])/g,
+		(_match, hex: string | undefined, ch: string | undefined) => {
+			if (hex === undefined) return ch ?? '';
+			const codePoint = parseInt(hex, 16);
+			return codePoint > 0 && codePoint <= MAX_CODE_POINT
+				? String.fromCodePoint(codePoint)
+				: '\ufffd';
+		}
+	);
+};
+
+const SHADOW_PRESETS: ShadowPreset[] = ['none', 'sm', 'md', 'lg', 'xl', '2xl'];
+
+const parseFlowHostingStyle = (css: string): FlowHostingStyle | undefined => {
+	const vars: Record<string, string> = {};
+	css.replace(FLOW_HOSTING_VAR, (_match, name: string, value: string) => {
+		vars[name] = value.trim();
+		return '';
+	});
+	if (!Object.keys(vars).length) return undefined;
+	const shadow = vars['container-shadow'] as ShadowPreset;
+	return {
+		title: fromCssString(vars.title) || undefined,
+		background: {
+			color: vars['background-color'] || undefined,
+			image: fromCssString(vars['background-image']) || undefined
+		},
+		container: {
+			width: vars['container-width'] || undefined,
+			height: vars['container-height'] || undefined,
+			shadow: SHADOW_PRESETS.includes(shadow) ? shadow : undefined,
+			wide: vars['container-wide'] === 'true' || undefined
+		}
+	};
+};
+
 /**
- * Reads the hosted page settings of a style flavor from the project's published config.json.
+ * Reads the hosted page settings of a style flavor from the project's published style.
  * Resolves undefined whenever there is nothing usable, so the page falls back to its URL params and env.
  */
 const fetchFlowHostingStyle = async ({
@@ -69,33 +112,20 @@ const fetchFlowHostingStyle = async ({
 }): Promise<FlowHostingStyle | undefined> => {
 	const base = getContentBaseUrl();
 	if (!base || !projectId) return undefined;
-	const root = base.replace(/\/+$/, '');
 	try {
-		const res = await fetch(`${root}/${projectId}/v2-beta/config.json`);
-		if (!res?.ok) return undefined;
-		const config = await res.json();
-		const key = toStyleKey(styleId);
-		// cssTemplate holds the default style when config.json is published without multi-style
-		const style =
-			config?.styles?.[key] ??
-			(key === 'default' ? config?.cssTemplate : undefined);
-		const flowHosting = style?.[flavor]?.flowHosting;
-		if (!flowHosting || typeof flowHosting !== 'object') return undefined;
-		const paletteColor = PALETTE_REF.test(flowHosting.background?.color ?? '');
-		const presetShadow = !!shadowCss(flowHosting.container?.shadow);
-		if (!paletteColor && !presetShadow) return flowHosting;
-		const styleCss = await fetchStyleCss(root, projectId, styleId, flavor);
-		if (styleCss) return { ...flowHosting, styleCss };
-		// without the vars these settings would render a transparent page and no shadow
-		return {
-			...flowHosting,
-			background: paletteColor
-				? { ...flowHosting.background, color: undefined }
-				: flowHosting.background,
-			container: presetShadow
-				? { ...flowHosting.container, shadow: undefined }
-				: flowHosting.container
-		};
+		const styleCss = await fetchStyleCss(
+			base.replace(/\/+$/, ''),
+			projectId,
+			styleId,
+			flavor
+		);
+		const style = styleCss && parseFlowHostingStyle(styleCss);
+		if (!style) return undefined;
+		// Palette colors and shadow presets are var() references into the style's own CSS vars
+		const usesStyleVars =
+			PALETTE_REF.test(style.background?.color ?? '') ||
+			!!shadowCss(style.container?.shadow);
+		return usesStyleVars ? { ...style, styleCss } : style;
 	} catch (e) {
 		logger.error('Error fetching flow hosting style:', e);
 		return undefined;
