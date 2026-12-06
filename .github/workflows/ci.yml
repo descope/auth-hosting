@@ -136,7 +136,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
       - name: Extract metadata for the Docker image
         id: meta
-        uses: descope/.github/.github/actions/docker/metadata@fd57e2ef6fec1dd592713eb62873e548b48a6caa # main
+        uses: descope/.github/.github/actions/docker/metadata@aa35f8f387929082c6953b63c674e418e08b8ec6 # main
         with:
           images: |
             ghcr.io/descope/${{ env.IMAGE_NAME }}
