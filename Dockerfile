@@ -28,7 +28,7 @@ RUN caddy validate --config /etc/caddy/Caddyfile && \
     caddy fmt --overwrite /etc/caddy/Caddyfile
 
 # build the final image with the correct target architecture (dont specify target)
-FROM verity.supply/caddy:2.11.7-fips@sha256:002018ed94915576e433eef8c1cdab40ebdb77ee7d3f5b95b63f9d4447c0afa2 AS production
+FROM verity.supply/caddy:2.11.9-fips AS production
 
 ENV PORT=8080
 ENV WWW_ROOT=/www
