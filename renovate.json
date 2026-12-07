@@ -8,7 +8,7 @@
 	],
 	"packageRules": [
 		{
-			"description": "Echo's caddy base through the ECR pull-through cache: ECR publishes no release timestamps, so timestamp-optional lets updates through (the default would hold them forever); Echo rebuilds the tag in place, so digest updates are what carry its fixes",
+			"description": "Echo's caddy base through the ECR pull-through cache, read the way the other ECR images are (the self-hosted Renovate's AWS role): ECR publishes no release timestamps, so timestamp-optional lets the updates through; Echo rebuilds the tag in place, so digest updates are what carry its fixes",
 			"matchDatasources": [
 				"docker"
 			],
@@ -25,14 +25,6 @@
 				"security"
 			],
 			"automerge": true
-		}
-	],
-	"hostRules": [
-		{
-			"description": "ECR: Renovate exchanges an AWS access key for the registry token (an IAM user with ecr:GetAuthorizationToken, BatchGetImage, DescribeImages, ListImages on the account); the two values come from the Renovate app's secrets for this repository",
-			"matchHost": "601853031418.dkr.ecr.us-east-1.amazonaws.com",
-			"username": "{{ secrets.RENOVATE_AWS_ACCESS_KEY_ID }}",
-			"password": "{{ secrets.RENOVATE_AWS_SECRET_ACCESS_KEY }}"
 		}
 	]
 }
