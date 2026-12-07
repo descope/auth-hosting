@@ -46,6 +46,7 @@ WORKDIR ${WWW_ROOT}
 COPY --from=builder --chown=1000:1000 /app/build ${WWW_ROOT}
 COPY --from=builder --chown=1000:1000 /app/package.json ${WWW_ROOT}
 ADD --chown=nonroot:nonroot Caddyfile /etc/caddy/Caddyfile
-USER nonroot
+# numeric so Kubernetes can verify runAsNonRoot without a runAsUser
+USER 65532
 ENTRYPOINT ["caddy"]
 CMD ["run", "--config", "/etc/caddy/Caddyfile"]
