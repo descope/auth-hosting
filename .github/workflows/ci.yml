@@ -134,6 +134,8 @@ jobs:
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+      - name: Login to Amazon ECR in us-east-1 (the Echo pull-through cache the caddy base comes from)
+        run: aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 601853031418.dkr.ecr.us-east-1.amazonaws.com
       - name: Extract metadata for the Docker image
         id: meta
         uses: descope/.github/.github/actions/docker/metadata@91b7f4add42a312e6f500315534ed5401d974d0d # main
