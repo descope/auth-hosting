@@ -28,7 +28,9 @@ RUN caddy validate --config /etc/caddy/Caddyfile && \
     caddy fmt --overwrite /etc/caddy/Caddyfile
 
 # build the final image with the correct target architecture (dont specify target)
-FROM verity.supply/caddy:2.11.9-fips AS production
+# Echo's FIPS caddy (OpenSSL 3.0 FIPS provider, CMVP #4985), the -mini variant: no shell, caddy on PATH, nonroot user.
+# Pulled from reg.echohq.com (CI logs in with the ECHO_REGISTRY_* secrets); Renovate tracks the tag and its digest.
+FROM reg.echohq.com/caddyserver-caddy-fips:2.11.9-mini AS production
 
 ENV PORT=8080
 ENV WWW_ROOT=/www
