@@ -8,12 +8,12 @@
 	],
 	"packageRules": [
 		{
-			"description": "Echo's caddy base: reg.echohq.com publishes no release timestamps, so timestamp-optional lets the tag and digest updates through (the default would hold them forever); same-tag rebuilds arrive as digest updates",
+			"description": "Echo's caddy base through the ECR pull-through cache: ECR publishes no release timestamps, so timestamp-optional lets updates through (the default would hold them forever); Echo rebuilds the tag in place, so digest updates are what carry its fixes",
 			"matchDatasources": [
 				"docker"
 			],
 			"matchPackageNames": [
-				"reg.echohq.com/caddyserver-caddy-fips"
+				"601853031418.dkr.ecr.us-east-1.amazonaws.com/echo/caddyserver-caddy-fips"
 			],
 			"minimumReleaseAge": "1 day",
 			"minimumReleaseAgeBehaviour": "timestamp-optional",
@@ -29,10 +29,10 @@
 	],
 	"hostRules": [
 		{
-			"description": "reg.echohq.com needs an Images & Platform key (Echo Settings > Keys): the secret is set in the Renovate app's repository settings",
-			"matchHost": "reg.echohq.com",
-			"username": "{{ secrets.ECHO_REGISTRY_USERNAME }}",
-			"password": "{{ secrets.ECHO_REGISTRY_KEY }}"
+			"description": "ECR: Renovate exchanges an AWS access key for the registry token (an IAM user with ecr:GetAuthorizationToken, BatchGetImage, DescribeImages, ListImages on the account); the two values come from the Renovate app's secrets for this repository",
+			"matchHost": "601853031418.dkr.ecr.us-east-1.amazonaws.com",
+			"username": "{{ secrets.RENOVATE_AWS_ACCESS_KEY_ID }}",
+			"password": "{{ secrets.RENOVATE_AWS_SECRET_ACCESS_KEY }}"
 		}
 	]
 }
