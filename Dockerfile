@@ -29,8 +29,10 @@ RUN caddy validate --config /etc/caddy/Caddyfile && \
 
 # build the final image with the correct target architecture (dont specify target)
 # Echo's FIPS caddy (OpenSSL 3.0 FIPS provider, CMVP #4985), the -mini variant: no shell, caddy on PATH, nonroot user.
-# Pulled from reg.echohq.com (CI logs in with the ECHO_REGISTRY_* secrets); Renovate tracks the tag and its digest.
-FROM reg.echohq.com/caddyserver-caddy-fips:2.11.9-mini AS production
+# Pulled through the DevOps account's ECR pull-through cache (echo/ prefix, us-east-1), which CI is already logged into;
+# Renovate tracks the tag's digest there.
+ARG ECHO_MIRROR=601853031418.dkr.ecr.us-east-1.amazonaws.com/echo
+FROM ${ECHO_MIRROR}/caddyserver-caddy-fips:2.11.9-mini AS production
 
 ENV PORT=8080
 ENV WWW_ROOT=/www
