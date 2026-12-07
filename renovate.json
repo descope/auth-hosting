@@ -1,13 +1,38 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["local>descope/renovate-config"],
-	"postUpdateOptions": ["yarnDedupeHighest"],
+	"extends": [
+		"local>descope/renovate-config"
+	],
+	"postUpdateOptions": [
+		"yarnDedupeHighest"
+	],
 	"packageRules": [
 		{
-			"matchDatasources": ["docker"],
-			"matchPackageNames": ["verity.supply/caddy"],
-			"enabled": true,
-			"minimumReleaseAge": "1 day"
+			"description": "Echo's caddy base: reg.echohq.com publishes no release timestamps, so timestamp-optional lets the tag and digest updates through (the default would hold them forever); same-tag rebuilds arrive as digest updates",
+			"matchDatasources": [
+				"docker"
+			],
+			"matchPackageNames": [
+				"reg.echohq.com/caddyserver-caddy-fips"
+			],
+			"minimumReleaseAge": "1 day",
+			"minimumReleaseAgeBehaviour": "timestamp-optional",
+			"digest": {
+				"enabled": true
+			},
+			"labels": [
+				"internal",
+				"security"
+			],
+			"automerge": true
+		}
+	],
+	"hostRules": [
+		{
+			"description": "reg.echohq.com needs an Images & Platform key (Echo Settings > Keys): the secret is set in the Renovate app's repository settings",
+			"matchHost": "reg.echohq.com",
+			"username": "{{ secrets.ECHO_REGISTRY_USERNAME }}",
+			"password": "{{ secrets.ECHO_REGISTRY_KEY }}"
 		}
 	]
 }
