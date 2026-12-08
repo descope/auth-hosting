@@ -4,10 +4,33 @@
 	"postUpdateOptions": ["yarnDedupeHighest"],
 	"packageRules": [
 		{
+			"description": "Echo's caddy base through the ECR pull-through cache (read with the self-hosted Renovate's AWS role, like the other ECR images). ECR publishes no release timestamps, so timestamp-optional lets the updates through; a soak age would never count down here",
 			"matchDatasources": ["docker"],
-			"matchPackageNames": ["verity.supply/caddy"],
-			"enabled": true,
-			"minimumReleaseAge": "1 day"
+			"matchPackageNames": [
+				"601853031418.dkr.ecr.us-east-1.amazonaws.com/echo/caddyserver-caddy-fips"
+			],
+			"minimumReleaseAgeBehaviour": "timestamp-optional",
+			"digest": {
+				"enabled": true
+			},
+			"labels": ["internal", "security"]
+		},
+		{
+			"description": "Echo rebuilds the tag in place to ship CVE fixes: those arrive as digest updates and merge once CI passes. A new caddy version (a tag update) waits for a human review",
+			"matchDatasources": ["docker"],
+			"matchPackageNames": [
+				"601853031418.dkr.ecr.us-east-1.amazonaws.com/echo/caddyserver-caddy-fips"
+			],
+			"matchUpdateTypes": ["digest"],
+			"automerge": true
+		},
+		{
+			"matchDatasources": ["docker"],
+			"matchPackageNames": [
+				"601853031418.dkr.ecr.us-east-1.amazonaws.com/echo/caddyserver-caddy-fips"
+			],
+			"matchUpdateTypes": ["major", "minor", "patch"],
+			"automerge": false
 		}
 	]
 }
