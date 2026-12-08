@@ -4,7 +4,7 @@
 	"private": true,
 	"dependencies": {
 		"@descope/react-sdk": "3.6.4",
-		"@descope/web-component": "4.8.4",
+		"@descope/web-component": "4.9.0",
 		"@emotion/react": "11.14.0",
 		"@emotion/styled": "11.14.1",
 		"@mui/icons-material": "5.18.0",
