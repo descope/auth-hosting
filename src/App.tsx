@@ -26,7 +26,7 @@ import {
 import {
 	isFaviconUrlSecure,
 	resolveFaviconUrl,
-	resolveFlowHostingFavicon,
+	setFavicon,
 	resolveThemeFlavor
 } from './utils/favicon';
 import {
@@ -133,37 +133,24 @@ const App = () => {
 
 		logger.log('URL is secure, fetching favicon...');
 
-		const faviconStyleId = urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
-		const themeFlavor = resolveThemeFlavor(
-			urlParams.get('theme') || env.DESCOPE_FLOW_THEME
-		);
-		const existingFaviconUrl = ssoAppId
-			? await resolveFaviconUrl({
-					perAppUrl: faviconUrl,
-					projectId,
-					styleId: faviconStyleId,
-					themeFlavor,
-					faviconUrlTemplate,
-					defaultFaviconUrl
-				})
-			: await resolveFlowHostingFavicon({
-					projectId,
-					styleId: faviconStyleId,
-					themeFlavor,
-					faviconUrlTemplate,
-					defaultFaviconUrl
-				});
-
-		let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
-		if (!link) {
-			logger.log('Creating new favicon link element');
-			link = document.createElement('link');
-			link.rel = 'icon';
-			document.getElementsByTagName('head')[0].appendChild(link);
+		// Without an app, the style's flow hosting favicon replaces this one once the style loads
+		let existingFaviconUrl = defaultFaviconUrl;
+		if (ssoAppId) {
+			const faviconStyleId =
+				urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
+			const themeFlavor = resolveThemeFlavor(
+				urlParams.get('theme') || env.DESCOPE_FLOW_THEME
+			);
+			existingFaviconUrl = await resolveFaviconUrl({
+				perAppUrl: faviconUrl,
+				projectId,
+				styleId: faviconStyleId,
+				themeFlavor,
+				faviconUrlTemplate,
+				defaultFaviconUrl
+			});
 		}
-		link.href = existingFaviconUrl;
-
-		logger.log('Favicon updated to:', existingFaviconUrl);
+		setFavicon(existingFaviconUrl);
 	}, [projectId, ssoAppId, faviconUrlTemplate, defaultFaviconUrl, urlParams]);
 
 	// Run immediately and also when dependencies change
@@ -182,12 +169,14 @@ const App = () => {
 	useEffect(() => {
 		let active = true;
 		fetchFlowHostingStyle({ projectId, styleId, flavor }).then((style) => {
-			if (active) setHostingStyle(style);
+			if (!active) return;
+			setHostingStyle(style);
+			if (style?.favicon && !ssoAppId) setFavicon(style.favicon);
 		});
 		return () => {
 			active = false;
 		};
-	}, [projectId, styleId, flavor]);
+	}, [projectId, styleId, flavor, ssoAppId]);
 
 	// Palette colors and shadow sizes resolve against the style's own CSS vars,
 	// loaded here and scoped by the data-theme the page root carries

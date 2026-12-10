@@ -666,11 +666,18 @@ describe('App component', () => {
 				(document.head.querySelector("link[rel~='icon']") as HTMLLinkElement)
 					?.href;
 
+			const contentBase = 'https://static.example.com/pages';
+
 			beforeEach(() => {
 				env.REACT_APP_DEFAULT_FAVICON_URL =
 					'https://example.com/default-favicon.ico';
 				env.REACT_APP_FAVICON_URL_TEMPLATE =
 					'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+				env.REACT_APP_CONTENT_BASE_URL = contentBase;
+			});
+
+			afterEach(() => {
+				delete env.REACT_APP_CONTENT_BASE_URL;
 			});
 
 			const setSearch = (search: string) =>
@@ -694,9 +701,30 @@ describe('App component', () => {
 				render(<App />);
 
 				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
-				expect(mockFetch).toHaveBeenCalledWith(
-					expect.stringMatching(/\/theme\.json$/)
+				const styleFetches = mockFetch.mock.calls.filter(([url]) =>
+					String(url).endsWith('.json')
 				);
+				expect(styleFetches).toEqual([
+					[`${contentBase}/P1234567890123456789012345678901/v2-beta/theme.json`]
+				]);
+			});
+
+			it('should keep the default favicon when the style has none', async () => {
+				setSearch('');
+				mockFetch.mockResolvedValue(styleJson({}));
+
+				render(<App />);
+
+				await waitFor(() =>
+					expect(mockFetch).toHaveBeenCalledWith(
+						expect.stringMatching(/\/theme\.json$/)
+					)
+				);
+				// let the style download settle before checking it changed nothing
+				await new Promise((resolve) => {
+					setTimeout(resolve, 0);
+				});
+				expect(headIcon()).toBe('https://example.com/default-favicon.ico');
 			});
 
 			it('should read the flow hosting favicon of the named style', async () => {
@@ -709,7 +737,7 @@ describe('App component', () => {
 
 				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
 				expect(mockFetch).toHaveBeenCalledWith(
-					expect.stringMatching(/\/brand\.json$/)
+					`${contentBase}/P1234567890123456789012345678901/v2-beta/brand.json`
 				);
 			});
 

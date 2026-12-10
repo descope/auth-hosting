@@ -1,6 +1,6 @@
 import { env } from '../env';
 import { logger } from './logger';
-import type { ThemeFlavor } from './favicon';
+import { flowHostingFaviconFromStyle, type ThemeFlavor } from './favicon';
 import { fromCssString, isPaletteColorRef, readCssVars } from './stringUtils';
 
 type ShadowPreset = 'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
@@ -14,6 +14,8 @@ type FlowHostingStyle = {
 		height?: string;
 		shadow?: ShadowPreset;
 	};
+	/** The flow hosting favicon, a data URI */
+	favicon?: string;
 	/** The flavor's CSS vars from the published style, present when a setting references them */
 	styleCss?: string;
 };
@@ -32,20 +34,18 @@ const getContentBaseUrl = () =>
 		? window.location.origin + env.REACT_APP_CONTENT_BASE_URL
 		: env.REACT_APP_CONTENT_BASE_URL;
 
-// The published style (the same file the flow component loads) holds each flavor's globals as
-// CSS vars scoped to [data-theme="<flavor>"], with the default globals merged in.
-const fetchStyleCss = async (
+// The published style is the same file the flow component loads. Each flavor holds its globals as
+// CSS vars scoped to [data-theme="<flavor>"], with the default globals merged in, and its
+// component CSS, where the logo component carries the favicons.
+const fetchStyle = async (
 	base: string,
 	projectId: string,
-	styleId: string | undefined,
-	flavor: ThemeFlavor
-) => {
+	styleId: string | undefined
+): Promise<unknown> => {
 	const res = await fetch(
 		`${base}/${projectId}/v2-beta/${encodeURIComponent(styleId || 'theme')}.json`
 	);
-	if (!res?.ok) return undefined;
-	const css = (await res.json())?.[flavor]?.globals;
-	return typeof css === 'string' ? css : undefined;
+	return res?.ok ? res.json() : undefined;
 };
 
 // The console stores the style's globals.flowHosting settings, which the style compiler turns
@@ -88,14 +88,19 @@ const fetchFlowHostingStyle = async ({
 	const base = getContentBaseUrl();
 	if (!base || !projectId) return undefined;
 	try {
-		const styleCss = await fetchStyleCss(
+		const styleJson = await fetchStyle(
 			base.replace(/\/+$/, ''),
 			projectId,
-			styleId,
-			flavor
+			styleId
 		);
-		const style = styleCss && parseFlowHostingStyle(styleCss);
-		if (!style) return undefined;
+		const globals = (styleJson as Record<string, { globals?: unknown }>)?.[
+			flavor
+		]?.globals;
+		const styleCss = typeof globals === 'string' ? globals : undefined;
+		const settings = styleCss ? parseFlowHostingStyle(styleCss) : undefined;
+		const favicon = flowHostingFaviconFromStyle(styleJson, flavor);
+		if (!settings && !favicon) return undefined;
+		const style: FlowHostingStyle = { ...settings, favicon };
 		// Palette colors and shadow presets are var() references into the style's own CSS vars
 		const usesStyleVars =
 			isPaletteColorRef(style.background?.color) ||

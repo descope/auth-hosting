@@ -154,40 +154,27 @@ const resolveFaviconUrl = async ({
 	return pick(new URL(defaultFaviconUrl).href, 'default');
 };
 
-/** The favicon of a hosted flow page opened without an app: the style's flow hosting favicon, else the default. */
-const resolveFlowHostingFavicon = async ({
-	projectId,
-	styleId,
-	themeFlavor,
-	faviconUrlTemplate,
-	defaultFaviconUrl
-}: {
-	projectId: string;
-	styleId: string;
-	themeFlavor: ThemeFlavor;
-	faviconUrlTemplate: string;
-	defaultFaviconUrl: string;
-}): Promise<string> => {
-	const styleUrl = styleJsonUrl(
-		faviconUrlTemplate,
-		projectId,
-		styleId || 'theme'
-	);
-	if (styleUrl) {
-		const favicon = extractStyleFavicon(
-			await fetchJson(styleUrl),
-			themeFlavor,
-			FLOW_HOSTING_FAVICON_KEY
-		);
-		if (favicon) return pick(favicon, 'flow-hosting-style');
+/** The flow hosting favicon a downloaded style JSON carries for the flavor, if any. */
+const flowHostingFaviconFromStyle = (style: unknown, flavor: ThemeFlavor) =>
+	extractStyleFavicon(style, flavor, FLOW_HOSTING_FAVICON_KEY);
+
+/** Points the page's icon link at href, adding the link when the page has none. */
+const setFavicon = (href: string) => {
+	let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
+	if (!link) {
+		link = document.createElement('link');
+		link.rel = 'icon';
+		document.getElementsByTagName('head')[0].appendChild(link);
 	}
-	return pick(new URL(defaultFaviconUrl).href, 'default');
+	link.href = href;
+	logger.log('Favicon updated to:', href);
 };
 
 export {
 	isFaviconUrlSecure,
 	resolveThemeFlavor,
 	resolveFaviconUrl,
-	resolveFlowHostingFavicon
+	flowHostingFaviconFromStyle,
+	setFavicon
 };
 export type { ThemeFlavor };
