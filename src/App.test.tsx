@@ -609,9 +609,9 @@ describe('App component', () => {
 				render(<App />);
 
 				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
-				const styleFetches = mockFetch.mock.calls.filter(([url]) =>
-					String(url).endsWith('.json')
-				);
+				const styleFetches = mockFetch.mock.calls
+					.map(([url]) => [url])
+					.filter(([url]) => String(url).endsWith('.json'));
 				expect(styleFetches).toEqual([
 					[`${contentBase}/P1234567890123456789012345678901/v2-beta/theme.json`]
 				]);
@@ -639,7 +639,8 @@ describe('App component', () => {
 
 				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
 				expect(mockFetch).toHaveBeenCalledWith(
-					`${contentBase}/P1234567890123456789012345678901/v2-beta/..%2Fx.json`
+					`${contentBase}/P1234567890123456789012345678901/v2-beta/..%2Fx.json`,
+					expect.anything()
 				);
 			});
 		});
@@ -686,9 +687,9 @@ describe('App component', () => {
 				render(<App />);
 
 				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
-				const styleFetches = mockFetch.mock.calls.filter(([url]) =>
-					String(url).endsWith('.json')
-				);
+				const styleFetches = mockFetch.mock.calls
+					.map(([url]) => [url])
+					.filter(([url]) => String(url).endsWith('.json'));
 				expect(styleFetches).toEqual([
 					[`${contentBase}/P1234567890123456789012345678901/v2-beta/theme.json`]
 				]);
@@ -702,7 +703,8 @@ describe('App component', () => {
 
 				await waitFor(() =>
 					expect(mockFetch).toHaveBeenCalledWith(
-						expect.stringMatching(/\/theme\.json$/)
+						expect.stringMatching(/\/theme\.json$/),
+						expect.anything()
 					)
 				);
 				// let the style download settle before checking it changed nothing
@@ -722,7 +724,8 @@ describe('App component', () => {
 
 				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
 				expect(mockFetch).toHaveBeenCalledWith(
-					`${contentBase}/P1234567890123456789012345678901/v2-beta/brand.json`
+					`${contentBase}/P1234567890123456789012345678901/v2-beta/brand.json`,
+					expect.anything()
 				);
 			});
 
@@ -1309,7 +1312,12 @@ describe('flow hosting settings from the style', () => {
 		document.head.querySelector('style[data-flow-hosting-style]');
 	const container = () => screen.findByTestId('descope-component');
 	const styleFetched = (styleId = 'theme') =>
-		waitFor(() => expect(mockFetch).toHaveBeenCalledWith(styleUrl(styleId)));
+		waitFor(() =>
+			expect(mockFetch).toHaveBeenCalledWith(
+				styleUrl(styleId),
+				expect.anything()
+			)
+		);
 
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -1342,7 +1350,7 @@ describe('flow hosting settings from the style', () => {
 		expect(document.title).toBe('Descope');
 	};
 
-	it('shows nothing until the style arrives, so the default look never flashes', async () => {
+	it('shows nothing until the style arrives, keeping the pre-painted background', async () => {
 		let serve: (value: unknown) => void = () => {};
 		mockFetch.mockImplementation((url: string) =>
 			url === styleUrl('theme')
@@ -1351,9 +1359,12 @@ describe('flow hosting settings from the style', () => {
 					})
 				: Promise.resolve({ ok: false, status: 404 })
 		);
+		document.documentElement.style.backgroundColor = '#123456';
 		render(<App />);
 		await styleFetched();
 		expect(screen.queryByTestId('app')).not.toBeInTheDocument();
+		// the ?bg= color index.html paints stays until the page renders
+		expect(document.documentElement).toHaveStyle('background-color: #123456');
 
 		serve({
 			ok: true,
@@ -1367,6 +1378,9 @@ describe('flow hosting settings from the style', () => {
 		});
 		expect(await screen.findByTestId('app')).toHaveStyle(
 			'background-color: #ff00aa'
+		);
+		expect(document.documentElement).not.toHaveStyle(
+			'background-color: #123456'
 		);
 	});
 
@@ -1393,7 +1407,8 @@ describe('flow hosting settings from the style', () => {
 		render(<App />);
 		await expectDefaultLook();
 		expect(mockFetch).not.toHaveBeenCalledWith(
-			expect.stringContaining('/v2-beta/')
+			expect.stringContaining('/v2-beta/'),
+			expect.anything()
 		);
 	});
 
@@ -1599,7 +1614,10 @@ describe('flow hosting settings from the style', () => {
 		render(<App />);
 		await styleFetched('brand');
 		await expectDefaultLook();
-		expect(mockFetch).not.toHaveBeenCalledWith(styleUrl('theme'));
+		expect(mockFetch).not.toHaveBeenCalledWith(
+			styleUrl('theme'),
+			expect.anything()
+		);
 	});
 
 	it('reads the dark flavor in dark theme', async () => {

@@ -91,7 +91,6 @@ const App = () => {
 	projectId = pathnameProjectId ?? envProjectId ?? '';
 
 	useOidcMfa();
-	useClearPrePaintBg();
 
 	const urlParams = useMemo(
 		() => new URLSearchParams(window.location.search),
@@ -110,6 +109,7 @@ const App = () => {
 	// Settings from the style fill in for any URL param that is not set
 	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
 	const [styleLoaded, setStyleLoaded] = useState(false);
+	useClearPrePaintBg(styleLoaded);
 	useEffect(() => {
 		let active = true;
 		(async () => {

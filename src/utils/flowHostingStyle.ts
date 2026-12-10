@@ -35,13 +35,17 @@ const getContentBaseUrl = () =>
 // The published style is the same file the flow component loads. Each flavor holds its globals as
 // CSS vars scoped to [data-theme="<flavor>"], with the default globals merged in, and its
 // component CSS, where the logo component carries the favicons.
+const STYLE_TIMEOUT_MS = 3000;
+
 const fetchStyle = async (
 	base: string,
 	projectId: string,
 	styleId: string | undefined
 ): Promise<unknown> => {
+	// The page waits for the style before it renders, so a stalled download must not hold it
 	const res = await fetch(
-		`${base}/${projectId}/v2-beta/${encodeURIComponent(styleId || 'theme')}.json`
+		`${base}/${projectId}/v2-beta/${encodeURIComponent(styleId || 'theme')}.json`,
+		{ signal: AbortSignal.timeout?.(STYLE_TIMEOUT_MS) }
 	);
 	return res?.ok ? res.json() : undefined;
 };
