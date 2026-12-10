@@ -1,6 +1,6 @@
 import { env } from '../env';
 import { logger } from './logger';
-import { flowHostingFaviconFromStyle, type ThemeFlavor } from './favicon';
+import type { ThemeFlavor } from './favicon';
 import { fromCssString, isPaletteColorRef, readCssVars } from './stringUtils';
 
 type ShadowPreset = 'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
@@ -14,8 +14,6 @@ type FlowHostingStyle = {
 		height?: string;
 		shadow?: ShadowPreset;
 	};
-	/** The flow hosting favicon, a data URI */
-	favicon?: string;
 	/** The flavor's CSS vars from the published style, present when a setting references them */
 	styleCss?: string;
 };
@@ -73,44 +71,45 @@ const parseFlowHostingStyle = (css: string): FlowHostingStyle | undefined => {
 };
 
 /**
- * Reads the hosted page settings of a style flavor from the project's published style.
- * Resolves undefined whenever there is nothing usable, so the page falls back to its URL params and env.
+ * Downloads the project's published style, or the default style when styleId is empty.
+ * Resolves undefined when there is no content base or the download fails.
  */
-const fetchFlowHostingStyle = async ({
+const fetchStyleJson = async ({
 	projectId,
-	styleId,
-	flavor
+	styleId
 }: {
 	projectId: string;
 	styleId?: string;
-	flavor: ThemeFlavor;
-}): Promise<FlowHostingStyle | undefined> => {
+}): Promise<unknown> => {
 	const base = getContentBaseUrl();
 	if (!base || !projectId) return undefined;
 	try {
-		const styleJson = await fetchStyle(
-			base.replace(/\/+$/, ''),
-			projectId,
-			styleId
-		);
-		const globals = (styleJson as Record<string, { globals?: unknown }>)?.[
-			flavor
-		]?.globals;
-		const styleCss = typeof globals === 'string' ? globals : undefined;
-		const settings = styleCss ? parseFlowHostingStyle(styleCss) : undefined;
-		const favicon = flowHostingFaviconFromStyle(styleJson, flavor);
-		if (!settings && !favicon) return undefined;
-		const style: FlowHostingStyle = { ...settings, favicon };
-		// Palette colors and shadow presets are var() references into the style's own CSS vars
-		const usesStyleVars =
-			isPaletteColorRef(style.background?.color) ||
-			!!shadowCss(style.container?.shadow);
-		return usesStyleVars ? { ...style, styleCss } : style;
+		return await fetchStyle(base.replace(/\/+$/, ''), projectId, styleId);
 	} catch (e) {
-		logger.error('Error fetching flow hosting style:', e);
+		logger.error('Error fetching style:', e);
 		return undefined;
 	}
 };
 
-export { getContentBaseUrl, fetchFlowHostingStyle, shadowCss };
+/**
+ * The hosted page settings of one style flavor.
+ * Undefined when the style has none, so the page falls back to its URL params and env.
+ */
+const readFlowHostingStyle = (
+	styleJson: unknown,
+	flavor: ThemeFlavor
+): FlowHostingStyle | undefined => {
+	const globals = (styleJson as Record<string, { globals?: unknown }>)?.[flavor]
+		?.globals;
+	const styleCss = typeof globals === 'string' ? globals : undefined;
+	const style = styleCss ? parseFlowHostingStyle(styleCss) : undefined;
+	if (!style) return undefined;
+	// Palette colors and shadow presets are var() references into the style's own CSS vars
+	const usesStyleVars =
+		isPaletteColorRef(style.background?.color) ||
+		!!shadowCss(style.container?.shadow);
+	return usesStyleVars ? { ...style, styleCss } : style;
+};
+
+export { getContentBaseUrl, fetchStyleJson, readFlowHostingStyle, shadowCss };
 export type { FlowHostingStyle };

@@ -92,31 +92,11 @@ const toViewportSize = (value: string, axis: 'width' | 'height') => {
 	return parseInt(amount, 10) + (unit === 'px' ? 'px' : viewportUnit);
 };
 
-const APP_FAVICON_SEGMENT = '{ssoAppId}/assets/favicon.ico';
-
-/**
- * Builds the style JSON URL from the per-app favicon URL template: the style JSON sits beside the
- * app folder, so `{ssoAppId}/assets/favicon.ico` becomes `<styleId>.json`.
- * Undefined when the template lacks that segment or still has a placeholder after filling it.
- */
-const styleJsonUrlFromFaviconTemplate = (
-	faviconUrlTemplate: string,
-	projectId: string,
-	styleId: string
-) => {
-	if (!faviconUrlTemplate.includes(APP_FAVICON_SEGMENT)) return undefined;
-	const url = faviconUrlTemplate
-		.replace('{projectId}', projectId)
-		.replace(APP_FAVICON_SEGMENT, `${encodeURIComponent(styleId)}.json`);
-	return url.includes('{') ? undefined : url;
-};
-
 export {
 	readCssVars,
 	fromCssString,
 	readCssUrl,
 	isPaletteColorRef,
 	prefixBareHexColor,
-	toViewportSize,
-	styleJsonUrlFromFaviconTemplate
+	toViewportSize
 };

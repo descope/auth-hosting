@@ -12,7 +12,7 @@ import App from './App';
 import packageJson from '../package.json';
 import useOidcMfa from './hooks/useOidcMfa';
 import { env } from './env';
-import { fetchFlowHostingStyle } from './utils/flowHostingStyle';
+import { fetchStyleJson, readFlowHostingStyle } from './utils/flowHostingStyle';
 
 const mockDescope = jest.fn();
 const mockAuthProvider = jest.fn();
@@ -567,96 +567,81 @@ describe('App component', () => {
 			});
 		});
 
-		// No per-app favicon, but a ?style= is set -> read the style's favicon out of its
-		// published JSON.
-		it('should use the style favicon when the app has none and a style is set', async () => {
-			env.REACT_APP_DEFAULT_FAVICON_URL =
-				'https://example.com/default-favicon.ico';
-			env.REACT_APP_FAVICON_URL_TEMPLATE =
-				'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+		describe('federated app style favicon', () => {
+			const styleFavicon = 'data:image/png;base64,AAAA';
+			const contentBase = 'https://static.example.com/pages';
 
-			Object.defineProperty(window, 'location', {
-				value: {
-					...window.location,
-					search: '?sso_app_id=testSsoAppId&style=ap',
-					pathname: '/test'
-				},
-				writable: true
+			beforeEach(() => {
+				env.REACT_APP_DEFAULT_FAVICON_URL =
+					'https://example.com/default-favicon.ico';
+				env.REACT_APP_FAVICON_URL_TEMPLATE =
+					'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+				env.REACT_APP_CONTENT_BASE_URL = contentBase;
 			});
 
-			const styleFavicon = 'data:image/png;base64,AAAA';
-			mockFetch
-				.mockResolvedValueOnce({ ok: false, status: 404 })
-				.mockResolvedValueOnce({
-					ok: true,
-					status: 200,
-					json: async () => ({
-						light: {
-							components: {
-								'descope-logo': {
-									host: `--descope-fed-apps-favicon-url:url(${styleFavicon});`
-								}
+			afterEach(() => {
+				delete env.REACT_APP_CONTENT_BASE_URL;
+			});
+
+			const serveStyle = (style: unknown) =>
+				mockFetch.mockImplementation(async (url: string) =>
+					url.endsWith('.json')
+						? { ok: true, status: 200, json: async () => style }
+						: { ok: false, status: 404 }
+				);
+
+			const headIcon = () =>
+				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
+				(document.head.querySelector("link[rel~='icon']") as HTMLLinkElement)
+					?.href;
+
+			it('should use the default style favicon when the app has none', async () => {
+				serveStyle({
+					light: {
+						components: {
+							'descope-logo': {
+								host: `--descope-fed-apps-favicon-url:url(${styleFavicon});`
 							}
 						}
-					})
+					}
 				});
 
-			render(<App />);
+				render(<App />);
 
-			await waitFor(() => {
-				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
-				const link = document.head.querySelector(
-					"link[rel~='icon']"
-				) as HTMLLinkElement;
-				expect(link?.href).toBe(styleFavicon);
-			});
-		});
-
-		it('should fall back to the light style favicon in dark theme and encode the style id', async () => {
-			env.REACT_APP_DEFAULT_FAVICON_URL =
-				'https://example.com/default-favicon.ico';
-			env.REACT_APP_FAVICON_URL_TEMPLATE =
-				'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
-
-			Object.defineProperty(window, 'location', {
-				value: {
-					...window.location,
-					search: '?sso_app_id=testSsoAppId&theme=dark&style=../x',
-					pathname: '/test'
-				},
-				writable: true
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				const styleFetches = mockFetch.mock.calls.filter(([url]) =>
+					String(url).endsWith('.json')
+				);
+				expect(styleFetches).toEqual([
+					[`${contentBase}/P1234567890123456789012345678901/v2-beta/theme.json`]
+				]);
 			});
 
-			const styleFavicon = 'data:image/png;base64,AAAA';
-			mockFetch.mockImplementation(async (url: string) =>
-				url.endsWith('.json')
-					? {
-							ok: true,
-							status: 200,
-							json: async () => ({
-								light: {
-									components: {
-										logo: { '--descope-fed-apps-favicon-url': styleFavicon }
-									}
-								},
-								dark: { components: { logo: {} } }
-							})
+			it('should fall back to the light style favicon in dark theme and encode the style id', async () => {
+				Object.defineProperty(window, 'location', {
+					value: {
+						...window.location,
+						search: '?sso_app_id=testSsoAppId&theme=dark&style=../x',
+						pathname: '/test'
+					},
+					writable: true
+				});
+				serveStyle({
+					light: {
+						components: {
+							logo: { '--descope-fed-apps-favicon-url': styleFavicon }
 						}
-					: { ok: false, status: 404 }
-			);
+					},
+					dark: { components: { logo: {} } }
+				});
 
-			render(<App />);
+				render(<App />);
 
-			await waitFor(() => {
-				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
-				const link = document.head.querySelector(
-					"link[rel~='icon']"
-				) as HTMLLinkElement;
-				expect(link?.href).toBe(styleFavicon);
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				expect(mockFetch).toHaveBeenCalledWith(
+					`${contentBase}/P1234567890123456789012345678901/v2-beta/..%2Fx.json`
+				);
 			});
-			expect(mockFetch).toHaveBeenCalledWith(
-				expect.stringMatching(/\/\.\.%2Fx\.json$/)
-			);
 		});
 
 		describe('flow hosting favicon (no app)', () => {
@@ -1653,7 +1638,10 @@ describe('flow hosting settings from the style', () => {
 
 	it('ignores an unknown shadow preset', async () => {
 		withDefaultStyle({ container: { shadow: 'huge' } });
-		const style = await fetchFlowHostingStyle({ projectId, flavor: 'light' });
+		const style = readFlowHostingStyle(
+			await fetchStyleJson({ projectId }),
+			'light'
+		);
 		expect(style?.container?.shadow).toBeUndefined();
 	});
 

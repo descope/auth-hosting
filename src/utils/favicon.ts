@@ -1,5 +1,5 @@
 import { logger } from './logger';
-import { readCssUrl, styleJsonUrlFromFaviconTemplate } from './stringUtils';
+import { readCssUrl } from './stringUtils';
 
 type ThemeFlavor = 'light' | 'dark';
 
@@ -27,17 +27,6 @@ const fetchOk = async (url: string) => {
 	} catch (error) {
 		logger.error('Error fetching favicon:', error);
 		return false;
-	}
-};
-
-const fetchJson = async (url: string): Promise<unknown> => {
-	try {
-		const response = await fetch(url);
-		if (!response?.ok) return undefined;
-		return await response.json();
-	} catch (error) {
-		logger.error('Error fetching style JSON:', error);
-		return undefined;
 	}
 };
 
@@ -86,19 +75,6 @@ const extractStyleFavicon = (
 ) =>
 	faviconForFlavor(style, flavor, key) ?? faviconForFlavor(style, 'light', key);
 
-const styleJsonUrl = (
-	faviconUrlTemplate: string,
-	projectId: string,
-	styleId: string
-) => {
-	const url = styleJsonUrlFromFaviconTemplate(
-		faviconUrlTemplate,
-		projectId,
-		styleId
-	);
-	return url && isFaviconUrlSecure(url) ? url : undefined;
-};
-
 const pick = (href: string, source: string) => {
 	logger.log('Favicon source:', source);
 	return href;
@@ -112,48 +88,41 @@ const pick = (href: string, source: string) => {
  */
 const resolveFedAppFaviconUrl = async ({
 	perAppUrl,
-	projectId,
-	styleId,
+	styleJson,
 	themeFlavor,
-	faviconUrlTemplate,
 	defaultFaviconUrl
 }: {
 	perAppUrl: string;
-	projectId: string;
-	styleId: string;
+	styleJson: unknown;
 	themeFlavor: ThemeFlavor;
-	faviconUrlTemplate: string;
 	defaultFaviconUrl: string;
 }): Promise<string> => {
-	const darkAppUrl = perAppUrl.replace(/favicon\.ico$/, 'favicon-dark.ico');
-	if (
-		themeFlavor === 'dark' &&
-		darkAppUrl !== perAppUrl &&
-		(await fetchOk(darkAppUrl))
-	) {
-		return pick(new URL(darkAppUrl).href, 'app-dark');
+	if (isFaviconUrlSecure(perAppUrl)) {
+		const darkAppUrl = perAppUrl.replace(/favicon\.ico$/, 'favicon-dark.ico');
+		if (
+			themeFlavor === 'dark' &&
+			darkAppUrl !== perAppUrl &&
+			(await fetchOk(darkAppUrl))
+		) {
+			return pick(new URL(darkAppUrl).href, 'app-dark');
+		}
+
+		if (await fetchOk(perAppUrl)) {
+			return pick(new URL(perAppUrl).href, 'app');
+		}
 	}
 
-	if (await fetchOk(perAppUrl)) {
-		return pick(new URL(perAppUrl).href, 'app');
-	}
-
-	// A named style carries its own favicon per flavor
-	const styleUrl =
-		styleId && styleJsonUrl(faviconUrlTemplate, projectId, styleId);
-	if (styleUrl) {
-		const favicon = extractStyleFavicon(
-			await fetchJson(styleUrl),
-			themeFlavor,
-			FED_APPS_FAVICON_KEY
-		);
-		if (favicon) return pick(favicon, 'style-json');
-	}
+	const favicon = extractStyleFavicon(
+		styleJson,
+		themeFlavor,
+		FED_APPS_FAVICON_KEY
+	);
+	if (favicon) return pick(favicon, 'style');
 
 	return pick(new URL(defaultFaviconUrl).href, 'default');
 };
 
-/** The flow hosting favicon a downloaded style JSON carries for the flavor, if any. */
+/** The flow hosting favicon the style carries for the flavor, if any. */
 const flowHostingFaviconFromStyle = (style: unknown, flavor: ThemeFlavor) =>
 	extractStyleFavicon(style, flavor, FLOW_HOSTING_FAVICON_KEY);
 

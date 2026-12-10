@@ -4,7 +4,6 @@ import {
 	prefixBareHexColor,
 	readCssUrl,
 	readCssVars,
-	styleJsonUrlFromFaviconTemplate,
 	toViewportSize
 } from './stringUtils';
 
@@ -181,33 +180,5 @@ describe('toViewportSize', () => {
 		['']
 	])('rejects %j', (value) => {
 		expect(toViewportSize(value, 'width')).toBeUndefined();
-	});
-});
-
-describe('styleJsonUrlFromFaviconTemplate', () => {
-	const template =
-		'https://static.descope.com/pages/{projectId}/v2-beta/{ssoAppId}/assets/favicon.ico';
-
-	it('swaps the app favicon segment for the style JSON', () => {
-		expect(styleJsonUrlFromFaviconTemplate(template, 'P1', 'brand')).toBe(
-			'https://static.descope.com/pages/P1/v2-beta/brand.json'
-		);
-	});
-
-	it('encodes the style id', () => {
-		expect(styleJsonUrlFromFaviconTemplate(template, 'P1', 'a/b c')).toBe(
-			'https://static.descope.com/pages/P1/v2-beta/a%2Fb%20c.json'
-		);
-	});
-
-	it.each([
-		['https://static.descope.com/favicon.ico'],
-		['https://static.descope.com/{projectId}/{ssoAppId}/favicon.png'],
-		['https://static.descope.com/{tenant}/{ssoAppId}/assets/favicon.ico'],
-		['']
-	])('returns undefined for the template %j', (value) => {
-		expect(
-			styleJsonUrlFromFaviconTemplate(value, 'P1', 'brand')
-		).toBeUndefined();
 	});
 });

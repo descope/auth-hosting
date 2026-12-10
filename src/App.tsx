@@ -1,13 +1,7 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, {
-	useEffect,
-	useMemo,
-	useCallback,
-	useState,
-	CSSProperties
-} from 'react';
+import React, { useEffect, useMemo, useState, CSSProperties } from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -24,13 +18,14 @@ import {
 	reportWidgetFlowUnauthenticated
 } from './utils/widgetPopup';
 import {
-	isFaviconUrlSecure,
 	resolveFedAppFaviconUrl,
+	flowHostingFaviconFromStyle,
 	applyFavicon,
 	resolveThemeFlavor
 } from './utils/favicon';
 import {
-	fetchFlowHostingStyle,
+	fetchStyleJson,
+	readFlowHostingStyle,
 	FlowHostingStyle,
 	shadowCss
 } from './utils/flowHostingStyle';
@@ -106,54 +101,6 @@ const App = () => {
 	let ssoAppId = urlParams.get('sso_app_id') || '';
 	ssoAppId = ssoAppRegex.exec(ssoAppId)?.[0] || '';
 
-	const loadFedAppFavicon = useCallback(async () => {
-		if (!ssoAppId) return;
-
-		logger.log('Starting favicon update with:', {
-			defaultFaviconUrl,
-			ssoAppId,
-			projectId,
-			faviconUrlTemplate
-		});
-
-		if (!defaultFaviconUrl) {
-			logger.log('Missing defaultFaviconUrl skipping favicon update');
-			return;
-		}
-
-		const faviconUrl = faviconUrlTemplate
-			.replace('{projectId}', projectId)
-			.replace('{ssoAppId}', ssoAppId);
-
-		logger.log('Generated faviconUrl:', faviconUrl);
-
-		if (!isFaviconUrlSecure(faviconUrl)) {
-			logger.log('URL is not secure, using default favicon');
-			return;
-		}
-
-		logger.log('URL is secure, fetching favicon...');
-
-		const faviconStyleId = urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
-		const themeFlavor = resolveThemeFlavor(
-			urlParams.get('theme') || env.DESCOPE_FLOW_THEME
-		);
-		const fedAppFaviconUrl = await resolveFedAppFaviconUrl({
-			perAppUrl: faviconUrl,
-			projectId,
-			styleId: faviconStyleId,
-			themeFlavor,
-			faviconUrlTemplate,
-			defaultFaviconUrl
-		});
-		applyFavicon(fedAppFaviconUrl);
-	}, [projectId, ssoAppId, faviconUrlTemplate, defaultFaviconUrl, urlParams]);
-
-	// Run immediately and also when dependencies change
-	useEffect(() => {
-		loadFedAppFavicon();
-	}, [loadFedAppFavicon]);
-
 	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
 	const flavor = resolveThemeFlavor(
@@ -164,16 +111,35 @@ const App = () => {
 	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
 	useEffect(() => {
 		let active = true;
-		fetchFlowHostingStyle({ projectId, styleId, flavor }).then((style) => {
+		(async () => {
+			const styleJson = await fetchStyleJson({ projectId, styleId });
 			if (!active) return;
-			setHostingStyle(style);
-			if (!ssoAppId && defaultFaviconUrl)
-				applyFavicon(style?.favicon || defaultFaviconUrl);
-		});
+			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
+
+			if (!defaultFaviconUrl) return;
+			const favicon = ssoAppId
+				? await resolveFedAppFaviconUrl({
+						perAppUrl: faviconUrlTemplate
+							.replace('{projectId}', projectId)
+							.replace('{ssoAppId}', ssoAppId),
+						styleJson,
+						themeFlavor: flavor,
+						defaultFaviconUrl
+					})
+				: flowHostingFaviconFromStyle(styleJson, flavor) || defaultFaviconUrl;
+			if (active) applyFavicon(favicon);
+		})().catch((e) => logger.error('Error loading the style:', e));
 		return () => {
 			active = false;
 		};
-	}, [projectId, styleId, flavor, ssoAppId, defaultFaviconUrl]);
+	}, [
+		projectId,
+		styleId,
+		flavor,
+		ssoAppId,
+		faviconUrlTemplate,
+		defaultFaviconUrl
+	]);
 
 	// Palette colors and shadow sizes resolve against the style's own CSS vars,
 	// loaded here and scoped by the data-theme the page root carries
