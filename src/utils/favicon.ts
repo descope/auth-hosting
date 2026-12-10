@@ -1,4 +1,5 @@
 import { logger } from './logger';
+import { readCssUrl } from './stringUtils';
 
 type ThemeFlavor = 'light' | 'dark';
 
@@ -68,15 +69,7 @@ const faviconForFlavor = (
 	if (!components) return undefined;
 
 	const host = components['descope-logo']?.host;
-	const keyAt = typeof host === 'string' ? host.indexOf(`${key}:`) : -1;
-	const fromHost =
-		keyAt < 0
-			? undefined
-			: host
-					.slice(keyAt + key.length + 1)
-					.match(/^\s*url\(([^)]+)\)/)?.[1]
-					?.trim()
-					.replace(/^['"]|['"]$/g, '');
+	const fromHost = typeof host === 'string' ? readCssUrl(host, key) : undefined;
 	const fromRaw = components.logo?.[key];
 
 	const favicon = fromHost || fromRaw;

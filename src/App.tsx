@@ -16,6 +16,7 @@ import useOidcMfa from './hooks/useOidcMfa';
 import useClearPrePaintBg from './hooks/useClearPrePaintBg';
 import { env } from './env';
 import { logger } from './utils/logger';
+import { prefixBareHexColor, toViewportSize } from './utils/stringUtils';
 import {
 	getFormParams,
 	isNoSessionError,
@@ -38,18 +39,6 @@ import { projectRegex } from './shared/projectRegex';
 
 const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
 
-/** Bare hex (no leading #) so ?bg=ffffff works; raw # in query strings is not sent by browsers (fragment delimiter). */
-const BARE_HEX_COLOR = /^[0-9A-Fa-f]{3,4}$|^[0-9A-Fa-f]{6}$|^[0-9A-Fa-f]{8}$/;
-
-const normalizeBackgroundParam = (
-	value: string | null | undefined
-): string | undefined => {
-	if (!value) return undefined;
-	const trimmed = value.trim();
-	if (BARE_HEX_COLOR.test(trimmed)) return `#${trimmed}`;
-	return value;
-};
-
 /// Parse the width & height options allowing amounts like "50%" or "800px"
 const getSizingValue = ({
 	urlParams,
@@ -58,27 +47,19 @@ const getSizingValue = ({
 	envVar
 }: {
 	urlParams: URLSearchParams;
-	key: string;
+	key: 'width' | 'height';
 	styleValue?: string;
 	envVar: string;
 }) => {
 	const value = urlParams.get(key) ?? styleValue ?? env[envVar];
 	if (value === undefined) return undefined;
 
-	const [match, amount, unit] = /^(\d+)(px|%)$/.exec(value ?? '') ?? [];
-
-	if (!match) {
+	const size = toViewportSize(value, key);
+	if (size === undefined) {
 		// eslint-disable-next-line no-console
 		console.error(`'${key}' is set to invalid value ${JSON.stringify(value)}`);
-		return undefined;
 	}
-
-	const unitMapping: Record<string, string> = {
-		px: 'px',
-		'%': key === 'width' ? 'dvw' : 'dvh'
-	};
-
-	return parseInt(amount, 10) + unitMapping[unit];
+	return size;
 };
 
 const getClientParams = (urlParams: URLSearchParams) => {
@@ -241,7 +222,7 @@ const App = () => {
 
 	const tenantId = urlParams.get('tenant') || env.DESCOPE_TENANT_ID;
 
-	const background = normalizeBackgroundParam(
+	const background = prefixBareHexColor(
 		urlParams.get('bg') ||
 			hostingStyle?.background?.image ||
 			hostingStyle?.background?.color ||

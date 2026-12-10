@@ -1,6 +1,7 @@
 import { env } from '../env';
 import { logger } from './logger';
 import type { ThemeFlavor } from './favicon';
+import { fromCssString, isPaletteColorRef, readCssVars } from './stringUtils';
 
 type ShadowPreset = 'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
@@ -16,8 +17,6 @@ type FlowHostingStyle = {
 	/** The flavor's CSS vars from the published style, present when a setting references them */
 	styleCss?: string;
 };
-
-const PALETTE_REF = /^var\(--descope-colors-[a-z0-9-]+\)$/;
 
 // The flow container's shadow presets (web-components-ui theme/components/container.js), built on
 // the style's shadow size vars. The colors are container component vars, absent from the style globals.
@@ -51,34 +50,12 @@ const fetchStyleCss = async (
 
 // The console stores the style's globals.flowHosting settings, which the style compiler turns
 // into --descope-flow-hosting-* vars. Free text (title, image URL) is a quoted CSS string.
-const FLOW_HOSTING_VAR =
-	/--descope-flow-hosting-([a-z-]+):\s*("(?:[^"\\]|\\[\s\S])*"|[^;}]*)/g;
-
-const MAX_CODE_POINT = 0x10ffff;
-
-const fromCssString = (value?: string) => {
-	const quoted = value?.match(/^"((?:[^"\\]|\\[\s\S])*)"$/);
-	if (!quoted) return value;
-	return quoted[1].replace(
-		/\\([0-9a-fA-F]{1,6})\s?|\\([\s\S])/g,
-		(_match, hex: string | undefined, ch: string | undefined) => {
-			if (hex === undefined) return ch ?? '';
-			const codePoint = parseInt(hex, 16);
-			return codePoint > 0 && codePoint <= MAX_CODE_POINT
-				? String.fromCodePoint(codePoint)
-				: '\ufffd';
-		}
-	);
-};
+const FLOW_HOSTING_VAR_PREFIX = '--descope-flow-hosting-';
 
 const SHADOW_PRESETS: ShadowPreset[] = ['none', 'sm', 'md', 'lg', 'xl', '2xl'];
 
 const parseFlowHostingStyle = (css: string): FlowHostingStyle | undefined => {
-	const vars: Record<string, string> = {};
-	css.replace(FLOW_HOSTING_VAR, (_match, name: string, value: string) => {
-		vars[name] = value.trim();
-		return '';
-	});
+	const vars = readCssVars(css, FLOW_HOSTING_VAR_PREFIX);
 	if (!Object.keys(vars).length) return undefined;
 	const shadow = vars['container-shadow'] as ShadowPreset;
 	return {
@@ -121,7 +98,7 @@ const fetchFlowHostingStyle = async ({
 		if (!style) return undefined;
 		// Palette colors and shadow presets are var() references into the style's own CSS vars
 		const usesStyleVars =
-			PALETTE_REF.test(style.background?.color ?? '') ||
+			isPaletteColorRef(style.background?.color) ||
 			!!shadowCss(style.container?.shadow);
 		return usesStyleVars ? { ...style, styleCss } : style;
 	} catch (e) {
