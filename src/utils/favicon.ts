@@ -104,13 +104,12 @@ const pick = (href: string, source: string) => {
 	return href;
 };
 
-// resolveFaviconUrl picks the favicon a fed-app login shows, in priority order:
-//   1. app           - the app's own favicon object. In dark theme its dark variant
-//                      (favicon-dark.ico) wins; a light theme never shows the dark one.
-//   2. style-json   - the favicon set on the flow style, read per theme flavor
-//                      (light/dark) from the published style JSON. Theme-aware, so a
-//                      style can carry a different favicon for light and dark.
-//   3. default       - the built-in Descope icon
+/**
+ * Picks the favicon for a login page that belongs to an app. The first one found wins:
+ * 1. The app's favicon. A dark theme uses the app's `favicon-dark.ico` if it exists.
+ * 2. The style's favicon for the current theme (light or dark).
+ * 3. The default Descope icon.
+ */
 const resolveFaviconUrl = async ({
 	perAppUrl,
 	projectId,
