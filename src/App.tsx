@@ -303,13 +303,10 @@ const App = () => {
 	}, [background]);
 
 	const { containerCss, containerClasses } = useMemo(() => {
-		const wideParam = urlParams.get('wide');
-		const forcedWide =
-			wideParam === 'true' ||
+		const isWideContainer =
+			urlParams.get('wide') === 'true' ||
 			flowId === 'saml-config' ||
 			flowId === 'sso-config';
-		const isWideContainer =
-			forcedWide || (wideParam === null && !!hostingStyle?.container?.wide);
 
 		const shadowParam = urlParams.get('shadow');
 		const stylePreset =
@@ -318,7 +315,9 @@ const App = () => {
 			shadowParam !== null ? shadowParam !== 'false' : stylePreset !== 'none';
 
 		// A style size would turn off the wide layout, which these pages need
-		const styleContainer = forcedWide ? undefined : hostingStyle?.container;
+		const styleContainer = isWideContainer
+			? undefined
+			: hostingStyle?.container;
 		const width = getSizingValue({
 			urlParams,
 			key: 'width',

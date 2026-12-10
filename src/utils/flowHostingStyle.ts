@@ -12,7 +12,6 @@ type FlowHostingStyle = {
 		width?: string;
 		height?: string;
 		shadow?: ShadowPreset;
-		wide?: boolean;
 	};
 	/** The flavor's CSS vars from the published style, present when a setting references them */
 	styleCss?: string;
@@ -91,8 +90,7 @@ const parseFlowHostingStyle = (css: string): FlowHostingStyle | undefined => {
 		container: {
 			width: vars['container-width'] || undefined,
 			height: vars['container-height'] || undefined,
-			shadow: SHADOW_PRESETS.includes(shadow) ? shadow : undefined,
-			wide: vars['container-wide'] === 'true' || undefined
+			shadow: SHADOW_PRESETS.includes(shadow) ? shadow : undefined
 		}
 	};
 };
