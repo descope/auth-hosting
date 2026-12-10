@@ -110,7 +110,7 @@ const pick = (href: string, source: string) => {
  * 2. The style's favicon for the current theme (light or dark).
  * 3. The default Descope icon.
  */
-const resolveFaviconUrl = async ({
+const resolveAppFaviconUrl = async ({
 	perAppUrl,
 	projectId,
 	styleId,
@@ -172,7 +172,7 @@ const applyFavicon = (href: string) => {
 export {
 	isFaviconUrlSecure,
 	resolveThemeFlavor,
-	resolveFaviconUrl,
+	resolveAppFaviconUrl,
 	flowHostingFaviconFromStyle,
 	applyFavicon
 };

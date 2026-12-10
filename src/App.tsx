@@ -25,7 +25,7 @@ import {
 } from './utils/widgetPopup';
 import {
 	isFaviconUrlSecure,
-	resolveFaviconUrl,
+	resolveAppFaviconUrl,
 	applyFavicon,
 	resolveThemeFlavor
 } from './utils/favicon';
@@ -106,8 +106,7 @@ const App = () => {
 	let ssoAppId = urlParams.get('sso_app_id') || '';
 	ssoAppId = ssoAppRegex.exec(ssoAppId)?.[0] || '';
 
-	// Memoize updateFavicon with useCallback
-	const updateFavicon = useCallback(async () => {
+	const loadAppFavicon = useCallback(async () => {
 		if (!ssoAppId) return;
 
 		logger.log('Starting favicon update with:', {
@@ -139,7 +138,7 @@ const App = () => {
 		const themeFlavor = resolveThemeFlavor(
 			urlParams.get('theme') || env.DESCOPE_FLOW_THEME
 		);
-		const existingFaviconUrl = await resolveFaviconUrl({
+		const appFaviconUrl = await resolveAppFaviconUrl({
 			perAppUrl: faviconUrl,
 			projectId,
 			styleId: faviconStyleId,
@@ -147,13 +146,13 @@ const App = () => {
 			faviconUrlTemplate,
 			defaultFaviconUrl
 		});
-		applyFavicon(existingFaviconUrl);
+		applyFavicon(appFaviconUrl);
 	}, [projectId, ssoAppId, faviconUrlTemplate, defaultFaviconUrl, urlParams]);
 
 	// Run immediately and also when dependencies change
 	useEffect(() => {
-		updateFavicon();
-	}, [updateFavicon]);
+		loadAppFavicon();
+	}, [loadAppFavicon]);
 
 	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
