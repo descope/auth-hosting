@@ -255,7 +255,7 @@ describe('App component', () => {
 		it('should update the URL with done=true when onSuccess is triggered', async () => {
 			render(<App />);
 
-			const descopeButton = screen.getByTestId('descope-button');
+			const descopeButton = await screen.findByTestId('descope-button');
 			fireEvent.click(descopeButton);
 
 			await waitFor(() => {
@@ -278,7 +278,7 @@ describe('App component', () => {
 
 			render(<App />);
 
-			const descopeButton = screen.getByTestId('descope-button');
+			const descopeButton = await screen.findByTestId('descope-button');
 			fireEvent.click(descopeButton);
 
 			await waitFor(() => {
@@ -298,7 +298,7 @@ describe('App component', () => {
 			};
 
 			render(<App />);
-			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+			fireEvent.click(await screen.findByTestId('descope-button-with-output'));
 
 			await waitFor(() => {
 				expect(window.location.assign).toHaveBeenCalledWith(
@@ -312,7 +312,7 @@ describe('App component', () => {
 			mockFlowOutput = {};
 
 			render(<App />);
-			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+			fireEvent.click(await screen.findByTestId('descope-button-with-output'));
 
 			await waitFor(() => {
 				expect(window.location.assign).not.toHaveBeenCalled();
@@ -1052,7 +1052,9 @@ describe('App component', () => {
 			await waitFor(() =>
 				expect(screen.queryByTestId('descope-button')).not.toBeInTheDocument()
 			);
-			expect(screen.getByText(/something went wrong/i)).toBeInTheDocument();
+			expect(
+				await screen.findByText(/something went wrong/i)
+			).toBeInTheDocument();
 		});
 	});
 });
@@ -1159,7 +1161,7 @@ describe('opened as a widget popup', () => {
 
 		// In popup mode the flow is held back until the opener check answers.
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() =>
 			expect(postMessage).toHaveBeenCalledWith(
@@ -1179,7 +1181,7 @@ describe('opened as a widget popup', () => {
 		render(<App />);
 
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(postMessage).toHaveBeenCalled());
 		expect(close).toHaveBeenCalled();
@@ -1194,7 +1196,7 @@ describe('opened as a widget popup', () => {
 		render(<App />);
 
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(window.location.assign).not.toHaveBeenCalled());
 		expect(reportsSent()).toHaveLength(0);
@@ -1214,7 +1216,7 @@ describe('opened as a widget popup', () => {
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled(), {
 			timeout: 3000
 		});
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(window.location.assign).not.toHaveBeenCalled());
 		expect(reportsSent()).toHaveLength(0);
@@ -1228,7 +1230,7 @@ describe('opened as a widget popup', () => {
 		atUrl(`?flow=${flowId}`);
 		render(<App />);
 
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
 		expect(postMessage).not.toHaveBeenCalled();
@@ -1339,6 +1341,34 @@ describe('flow hosting settings from the style', () => {
 		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
 		expect(document.title).toBe('Descope');
 	};
+
+	it('shows nothing until the style arrives, so the default look never flashes', async () => {
+		let serve: (value: unknown) => void = () => {};
+		mockFetch.mockImplementation((url: string) =>
+			url === styleUrl('theme')
+				? new Promise((resolve) => {
+						serve = resolve;
+					})
+				: Promise.resolve({ ok: false, status: 404 })
+		);
+		render(<App />);
+		await styleFetched();
+		expect(screen.queryByTestId('app')).not.toBeInTheDocument();
+
+		serve({
+			ok: true,
+			status: 200,
+			json: async () => ({
+				light: {
+					globals: globalsCss('light', { background: { color: '#ff00aa' } }),
+					components: {}
+				}
+			})
+		});
+		expect(await screen.findByTestId('app')).toHaveStyle(
+			'background-color: #ff00aa'
+		);
+	});
 
 	it('keeps the page as it was when the style has no flow hosting settings', async () => {
 		serveStyles({

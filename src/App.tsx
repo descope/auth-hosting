@@ -109,11 +109,13 @@ const App = () => {
 
 	// Settings from the style fill in for any URL param that is not set
 	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
+	const [styleLoaded, setStyleLoaded] = useState(false);
 	useEffect(() => {
 		let active = true;
 		(async () => {
 			const styleJson = await fetchStyleJson({ projectId, styleId });
 			if (!active) return;
+			setStyleLoaded(true);
 			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
 
 			if (!defaultFaviconUrl) return;
@@ -332,6 +334,9 @@ const App = () => {
 			autoFocus: false
 		})
 	};
+
+	// Rendering before the style arrives would flash the default look
+	if (!styleLoaded) return null;
 
 	return (
 		<AuthProvider
