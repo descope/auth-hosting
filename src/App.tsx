@@ -108,6 +108,8 @@ const App = () => {
 
 	// Memoize updateFavicon with useCallback
 	const updateFavicon = useCallback(async () => {
+		if (!ssoAppId) return;
+
 		logger.log('Starting favicon update with:', {
 			defaultFaviconUrl,
 			ssoAppId,
@@ -133,23 +135,18 @@ const App = () => {
 
 		logger.log('URL is secure, fetching favicon...');
 
-		// Without an app, the style's flow hosting favicon replaces this one once the style loads
-		let existingFaviconUrl = defaultFaviconUrl;
-		if (ssoAppId) {
-			const faviconStyleId =
-				urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
-			const themeFlavor = resolveThemeFlavor(
-				urlParams.get('theme') || env.DESCOPE_FLOW_THEME
-			);
-			existingFaviconUrl = await resolveFaviconUrl({
-				perAppUrl: faviconUrl,
-				projectId,
-				styleId: faviconStyleId,
-				themeFlavor,
-				faviconUrlTemplate,
-				defaultFaviconUrl
-			});
-		}
+		const faviconStyleId = urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
+		const themeFlavor = resolveThemeFlavor(
+			urlParams.get('theme') || env.DESCOPE_FLOW_THEME
+		);
+		const existingFaviconUrl = await resolveFaviconUrl({
+			perAppUrl: faviconUrl,
+			projectId,
+			styleId: faviconStyleId,
+			themeFlavor,
+			faviconUrlTemplate,
+			defaultFaviconUrl
+		});
 		applyFavicon(existingFaviconUrl);
 	}, [projectId, ssoAppId, faviconUrlTemplate, defaultFaviconUrl, urlParams]);
 
@@ -171,12 +168,13 @@ const App = () => {
 		fetchFlowHostingStyle({ projectId, styleId, flavor }).then((style) => {
 			if (!active) return;
 			setHostingStyle(style);
-			if (style?.favicon && !ssoAppId) applyFavicon(style.favicon);
+			if (!ssoAppId && defaultFaviconUrl)
+				applyFavicon(style?.favicon || defaultFaviconUrl);
 		});
 		return () => {
 			active = false;
 		};
-	}, [projectId, styleId, flavor, ssoAppId]);
+	}, [projectId, styleId, flavor, ssoAppId, defaultFaviconUrl]);
 
 	// Palette colors and shadow sizes resolve against the style's own CSS vars,
 	// loaded here and scoped by the data-theme the page root carries
