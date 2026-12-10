@@ -10,6 +10,7 @@ import useOidcMfa from './hooks/useOidcMfa';
 import useClearPrePaintBg from './hooks/useClearPrePaintBg';
 import { env } from './env';
 import { logger } from './utils/logger';
+import { getSafeRedirectUrl } from './utils/safeRedirectUrl';
 import { prefixBareHexColor, toViewportSize } from './utils/stringUtils';
 import {
 	getFormParams,
@@ -326,8 +327,16 @@ const App = () => {
 				return;
 			}
 			if (e?.detail?.flowOutput?.onSuccessRedirectUrl) {
-				// make sure to validate the URL in the flow against approved domains
-				window?.location.assign(e?.detail?.flowOutput?.onSuccessRedirectUrl);
+				// block script/data-like schemes; custom app schemes are allowed
+				const redirectUrl = getSafeRedirectUrl(
+					e?.detail?.flowOutput?.onSuccessRedirectUrl
+				);
+				if (redirectUrl) {
+					window?.location.assign(redirectUrl);
+				} else {
+					// eslint-disable-next-line no-console
+					console.warn('Ignoring onSuccessRedirectUrl with unsupported scheme');
+				}
 			}
 		},
 		...((flowId === 'saml-config' || flowId === 'sso-config') && {
