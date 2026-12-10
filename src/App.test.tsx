@@ -12,6 +12,7 @@ import App from './App';
 import packageJson from '../package.json';
 import useOidcMfa from './hooks/useOidcMfa';
 import { env } from './env';
+import { fetchStyleJson, readFlowHostingStyle } from './utils/flowHostingStyle';
 
 const mockDescope = jest.fn();
 const mockAuthProvider = jest.fn();
@@ -254,7 +255,7 @@ describe('App component', () => {
 		it('should update the URL with done=true when onSuccess is triggered', async () => {
 			render(<App />);
 
-			const descopeButton = screen.getByTestId('descope-button');
+			const descopeButton = await screen.findByTestId('descope-button');
 			fireEvent.click(descopeButton);
 
 			await waitFor(() => {
@@ -277,7 +278,7 @@ describe('App component', () => {
 
 			render(<App />);
 
-			const descopeButton = screen.getByTestId('descope-button');
+			const descopeButton = await screen.findByTestId('descope-button');
 			fireEvent.click(descopeButton);
 
 			await waitFor(() => {
@@ -297,7 +298,7 @@ describe('App component', () => {
 			};
 
 			render(<App />);
-			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+			fireEvent.click(await screen.findByTestId('descope-button-with-output'));
 
 			await waitFor(() => {
 				expect(window.location.assign).toHaveBeenCalledWith(
@@ -341,7 +342,7 @@ describe('App component', () => {
 			mockFlowOutput = {};
 
 			render(<App />);
-			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+			fireEvent.click(await screen.findByTestId('descope-button-with-output'));
 
 			await waitFor(() => {
 				expect(window.location.assign).not.toHaveBeenCalled();
@@ -596,96 +597,195 @@ describe('App component', () => {
 			});
 		});
 
-		// No per-app favicon, but a ?style= is set -> read the style's favicon out of its
-		// published JSON.
-		it('should use the style favicon when the app has none and a style is set', async () => {
-			env.REACT_APP_DEFAULT_FAVICON_URL =
-				'https://example.com/default-favicon.ico';
-			env.REACT_APP_FAVICON_URL_TEMPLATE =
-				'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+		describe('federated app style favicon', () => {
+			const styleFavicon = 'data:image/png;base64,AAAA';
+			const contentBase = 'https://static.example.com/pages';
 
-			Object.defineProperty(window, 'location', {
-				value: {
-					...window.location,
-					search: '?sso_app_id=testSsoAppId&style=ap',
-					pathname: '/test'
-				},
-				writable: true
+			beforeEach(() => {
+				env.REACT_APP_DEFAULT_FAVICON_URL =
+					'https://example.com/default-favicon.ico';
+				env.REACT_APP_FAVICON_URL_TEMPLATE =
+					'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+				env.REACT_APP_CONTENT_BASE_URL = contentBase;
 			});
 
-			const styleFavicon = 'data:image/png;base64,AAAA';
-			mockFetch
-				.mockResolvedValueOnce({ ok: false, status: 404 })
-				.mockResolvedValueOnce({
-					ok: true,
-					status: 200,
-					json: async () => ({
-						light: {
-							components: {
-								'descope-logo': {
-									host: `--descope-fed-apps-favicon-url:url(${styleFavicon});`
-								}
+			afterEach(() => {
+				delete env.REACT_APP_CONTENT_BASE_URL;
+			});
+
+			const serveStyle = (style: unknown) =>
+				mockFetch.mockImplementation(async (url: string) =>
+					url.endsWith('.json')
+						? { ok: true, status: 200, json: async () => style }
+						: { ok: false, status: 404 }
+				);
+
+			const headIcon = () =>
+				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
+				(document.head.querySelector("link[rel~='icon']") as HTMLLinkElement)
+					?.href;
+
+			it('should use the default style favicon when the app has none', async () => {
+				serveStyle({
+					light: {
+						components: {
+							'descope-logo': {
+								host: `--descope-fed-apps-favicon-url:url(${styleFavicon});`
 							}
 						}
-					})
+					}
 				});
 
-			render(<App />);
+				render(<App />);
 
-			await waitFor(() => {
-				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
-				const link = document.head.querySelector(
-					"link[rel~='icon']"
-				) as HTMLLinkElement;
-				expect(link?.href).toBe(styleFavicon);
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				const styleFetches = mockFetch.mock.calls
+					.map(([url]) => [url])
+					.filter(([url]) => String(url).endsWith('.json'));
+				expect(styleFetches).toEqual([
+					[`${contentBase}/P1234567890123456789012345678901/v2-beta/theme.json`]
+				]);
+			});
+
+			it('should fall back to the light style favicon in dark theme and encode the style id', async () => {
+				Object.defineProperty(window, 'location', {
+					value: {
+						...window.location,
+						search: '?sso_app_id=testSsoAppId&theme=dark&style=../x',
+						pathname: '/test'
+					},
+					writable: true
+				});
+				serveStyle({
+					light: {
+						components: {
+							logo: { '--descope-fed-apps-favicon-url': styleFavicon }
+						}
+					},
+					dark: { components: { logo: {} } }
+				});
+
+				render(<App />);
+
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				expect(mockFetch).toHaveBeenCalledWith(
+					`${contentBase}/P1234567890123456789012345678901/v2-beta/..%2Fx.json`,
+					expect.anything()
+				);
 			});
 		});
 
-		it('should fall back to the light style favicon in dark theme and encode the style id', async () => {
-			env.REACT_APP_DEFAULT_FAVICON_URL =
-				'https://example.com/default-favicon.ico';
-			env.REACT_APP_FAVICON_URL_TEMPLATE =
-				'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
-
-			Object.defineProperty(window, 'location', {
-				value: {
-					...window.location,
-					search: '?sso_app_id=testSsoAppId&theme=dark&style=../x',
-					pathname: '/test'
-				},
-				writable: true
-			});
-
-			const styleFavicon = 'data:image/png;base64,AAAA';
-			mockFetch.mockImplementation(async (url: string) =>
-				url.endsWith('.json')
-					? {
-							ok: true,
-							status: 200,
-							json: async () => ({
-								light: {
-									components: {
-										logo: { '--descope-fed-apps-favicon-url': styleFavicon }
-									}
-								},
-								dark: { components: { logo: {} } }
-							})
-						}
-					: { ok: false, status: 404 }
-			);
-
-			render(<App />);
-
-			await waitFor(() => {
+		describe('flow hosting favicon (no app)', () => {
+			const styleFavicon = 'data:image/png;base64,BBBB';
+			const headIcon = () =>
 				// eslint-disable-next-line testing-library/no-node-access -- can't query head with screen
-				const link = document.head.querySelector(
-					"link[rel~='icon']"
-				) as HTMLLinkElement;
-				expect(link?.href).toBe(styleFavicon);
+				(document.head.querySelector("link[rel~='icon']") as HTMLLinkElement)
+					?.href;
+
+			const contentBase = 'https://static.example.com/pages';
+
+			beforeEach(() => {
+				env.REACT_APP_DEFAULT_FAVICON_URL =
+					'https://example.com/default-favicon.ico';
+				env.REACT_APP_FAVICON_URL_TEMPLATE =
+					'https://example.com/{projectId}/{ssoAppId}/assets/favicon.ico';
+				env.REACT_APP_CONTENT_BASE_URL = contentBase;
 			});
-			expect(mockFetch).toHaveBeenCalledWith(
-				expect.stringMatching(/\/\.\.%2Fx\.json$/)
-			);
+
+			afterEach(() => {
+				delete env.REACT_APP_CONTENT_BASE_URL;
+			});
+
+			const setSearch = (search: string) =>
+				Object.defineProperty(window, 'location', {
+					value: { ...window.location, search, pathname: '/test' },
+					writable: true
+				});
+
+			const styleJson = (logo: Record<string, string>) => ({
+				ok: true,
+				status: 200,
+				json: async () => ({ light: { components: { logo } } })
+			});
+
+			it('should use the default style flow hosting favicon', async () => {
+				setSearch('');
+				mockFetch.mockResolvedValue(
+					styleJson({ '--descope-flow-hosting-favicon-url': styleFavicon })
+				);
+
+				render(<App />);
+
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				const styleFetches = mockFetch.mock.calls
+					.map(([url]) => [url])
+					.filter(([url]) => String(url).endsWith('.json'));
+				expect(styleFetches).toEqual([
+					[`${contentBase}/P1234567890123456789012345678901/v2-beta/theme.json`]
+				]);
+			});
+
+			it('should keep the default favicon when the style has none', async () => {
+				setSearch('');
+				mockFetch.mockResolvedValue(styleJson({}));
+
+				render(<App />);
+
+				await waitFor(() =>
+					expect(mockFetch).toHaveBeenCalledWith(
+						expect.stringMatching(/\/theme\.json$/),
+						expect.anything()
+					)
+				);
+				// let the style download settle before checking it changed nothing
+				await new Promise((resolve) => {
+					setTimeout(resolve, 0);
+				});
+				expect(headIcon()).toBe('https://example.com/default-favicon.ico');
+			});
+
+			it('should read the flow hosting favicon of the named style', async () => {
+				setSearch('?style=brand');
+				mockFetch.mockResolvedValue(
+					styleJson({ '--descope-flow-hosting-favicon-url': styleFavicon })
+				);
+
+				render(<App />);
+
+				await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				expect(mockFetch).toHaveBeenCalledWith(
+					`${contentBase}/P1234567890123456789012345678901/v2-beta/brand.json`,
+					expect.anything()
+				);
+			});
+
+			it('should ignore the federated apps favicon and use the default', async () => {
+				setSearch('');
+				mockFetch.mockResolvedValue(
+					styleJson({ '--descope-fed-apps-favicon-url': styleFavicon })
+				);
+
+				render(<App />);
+
+				await waitFor(() =>
+					expect(headIcon()).toBe('https://example.com/default-favicon.ico')
+				);
+			});
+
+			it('should ignore the flow hosting favicon for an app link', async () => {
+				setSearch('?sso_app_id=testSsoAppId&style=brand');
+				mockFetch.mockImplementation(async (url: string) =>
+					url.endsWith('.json')
+						? styleJson({ '--descope-flow-hosting-favicon-url': styleFavicon })
+						: { ok: false, status: 404 }
+				);
+
+				render(<App />);
+
+				await waitFor(() =>
+					expect(headIcon()).toBe('https://example.com/default-favicon.ico')
+				);
+			});
 		});
 
 		describe('per-app favicon by theme', () => {
@@ -985,7 +1085,9 @@ describe('App component', () => {
 			await waitFor(() =>
 				expect(screen.queryByTestId('descope-button')).not.toBeInTheDocument()
 			);
-			expect(screen.getByText(/something went wrong/i)).toBeInTheDocument();
+			expect(
+				await screen.findByText(/something went wrong/i)
+			).toBeInTheDocument();
 		});
 	});
 });
@@ -1092,7 +1194,7 @@ describe('opened as a widget popup', () => {
 
 		// In popup mode the flow is held back until the opener check answers.
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() =>
 			expect(postMessage).toHaveBeenCalledWith(
@@ -1112,7 +1214,7 @@ describe('opened as a widget popup', () => {
 		render(<App />);
 
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(postMessage).toHaveBeenCalled());
 		expect(close).toHaveBeenCalled();
@@ -1127,7 +1229,7 @@ describe('opened as a widget popup', () => {
 		render(<App />);
 
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(window.location.assign).not.toHaveBeenCalled());
 		expect(reportsSent()).toHaveLength(0);
@@ -1147,7 +1249,7 @@ describe('opened as a widget popup', () => {
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled(), {
 			timeout: 3000
 		});
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(window.location.assign).not.toHaveBeenCalled());
 		expect(reportsSent()).toHaveLength(0);
@@ -1161,10 +1263,470 @@ describe('opened as a widget popup', () => {
 		atUrl(`?flow=${flowId}`);
 		render(<App />);
 
-		fireEvent.click(screen.getByTestId('descope-button'));
+		fireEvent.click(await screen.findByTestId('descope-button'));
 
 		await waitFor(() => expect(mockDescope).toHaveBeenCalled());
 		expect(postMessage).not.toHaveBeenCalled();
 		expect(close).not.toHaveBeenCalled();
+	});
+});
+
+describe('flow hosting settings from the style', () => {
+	const contentBase = 'https://static.descope.test/pages';
+	const projectId = 'P1234567890123456789012345678901';
+
+	const atSearch = (search: string) => {
+		Object.defineProperty(window, 'location', {
+			value: {
+				href: `http://localhost:3000/test${search}`,
+				pathname: '/test',
+				origin: 'http://localhost:3000',
+				search,
+				assign: jest.fn(),
+				replace: jest.fn()
+			},
+			writable: true
+		});
+	};
+
+	const styleUrl = (styleId: string) =>
+		`${contentBase}/${projectId}/v2-beta/${styleId}.json`;
+
+	// globals.flowHosting as the style compiler publishes it: one CSS var per setting, with the
+	// title and image stored by the console as quoted CSS strings
+	type Settings = Record<string, unknown>;
+	const flatten = (obj: Settings, path: string[] = []): [string[], unknown][] =>
+		Object.entries(obj).flatMap(([key, value]) =>
+			value && typeof value === 'object'
+				? flatten(value as Settings, [...path, key])
+				: [[[...path, key], value] as [string[], unknown]]
+		);
+	const QUOTED = ['title', 'image'];
+	const globalsCss = (flavor: string, flowHosting: Settings, extra = '') =>
+		`[data-theme=${flavor}]{${extra}${flatten(flowHosting)
+			.map(([path, value]) => {
+				const name = path
+					.map((p) => p.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase())
+					.join('-');
+				const css = QUOTED.includes(path[path.length - 1])
+					? JSON.stringify(value)
+					: String(value);
+				return `--descope-flow-hosting-${name}:${css}`;
+			})
+			.join(';')}}`;
+
+	// styleId -> flavor -> the flavor's compiled globals CSS
+	const serveStyles = (styles: Record<string, Record<string, string>>) => {
+		mockFetch.mockImplementation(async (url: string) => {
+			const styleId = Object.keys(styles).find((id) => url === styleUrl(id));
+			return styleId
+				? {
+						ok: true,
+						status: 200,
+						json: async () =>
+							Object.fromEntries(
+								Object.entries(styles[styleId]).map(([flavor, globals]) => [
+									flavor,
+									{ globals, components: {} }
+								])
+							)
+					}
+				: { ok: false, status: 404 };
+		});
+	};
+	const withDefaultStyle = (light: Settings, extra = '') =>
+		serveStyles({ theme: { light: globalsCss('light', light, extra) } });
+
+	const styleTag = () =>
+		// eslint-disable-next-line testing-library/no-node-access -- the style vars live in <head>
+		document.head.querySelector('style[data-flow-hosting-style]');
+	const container = () => screen.findByTestId('descope-component');
+	const styleFetched = (styleId = 'theme') =>
+		waitFor(() =>
+			expect(mockFetch).toHaveBeenCalledWith(
+				styleUrl(styleId),
+				expect.anything()
+			)
+		);
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		mockFetch.mockReset();
+		mockFetch.mockResolvedValue({ ok: false });
+		env.REACT_APP_CONTENT_BASE_URL = contentBase;
+		env.DESCOPE_PROJECT_ID = projectId;
+		env.DESCOPE_FLOW_ID = 'test';
+		delete env.DESCOPE_STYLE_ID;
+		delete env.DESCOPE_FLOW_THEME;
+		delete env.DESCOPE_BG;
+		delete env.DESCOPE_BG_COLOR;
+		delete env.REACT_APP_FLOW_WIDTH;
+		delete env.REACT_APP_FLOW_HEIGHT;
+		document.title = 'Descope';
+		atSearch('');
+	});
+
+	afterAll(() => {
+		delete env.REACT_APP_CONTENT_BASE_URL;
+	});
+
+	const expectDefaultLook = async () => {
+		expect(await container()).toHaveClass(
+			'descope-base-container',
+			'descope-login-container'
+		);
+		expect(await container()).not.toHaveAttribute('style');
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
+		expect(document.title).toBe('Descope');
+	};
+
+	it('shows nothing until the style arrives, keeping the pre-painted background', async () => {
+		let serve: (value: unknown) => void = () => {};
+		mockFetch.mockImplementation((url: string) =>
+			url === styleUrl('theme')
+				? new Promise((resolve) => {
+						serve = resolve;
+					})
+				: Promise.resolve({ ok: false, status: 404 })
+		);
+		document.documentElement.style.backgroundColor = '#123456';
+		render(<App />);
+		await styleFetched();
+		expect(screen.queryByTestId('app')).not.toBeInTheDocument();
+		// the ?bg= color index.html paints stays until the page renders
+		expect(document.documentElement).toHaveStyle('background-color: #123456');
+
+		serve({
+			ok: true,
+			status: 200,
+			json: async () => ({
+				light: {
+					globals: globalsCss('light', { background: { color: '#ff00aa' } }),
+					components: {}
+				}
+			})
+		});
+		expect(await screen.findByTestId('app')).toHaveStyle(
+			'background-color: #ff00aa'
+		);
+		expect(document.documentElement).not.toHaveStyle(
+			'background-color: #123456'
+		);
+	});
+
+	it('keeps the page as it was when the style has no flow hosting settings', async () => {
+		serveStyles({
+			theme: {
+				light: '[data-theme=light]{--descope-colors-primary-main:#006af5}'
+			}
+		});
+		render(<App />);
+		await styleFetched();
+		await expectDefaultLook();
+	});
+
+	it('keeps the page as it was when the style cannot be fetched', async () => {
+		mockFetch.mockRejectedValue(new Error('offline'));
+		render(<App />);
+		await styleFetched();
+		await expectDefaultLook();
+	});
+
+	it('does not fetch the style when no content base url is configured', async () => {
+		delete env.REACT_APP_CONTENT_BASE_URL;
+		render(<App />);
+		await expectDefaultLook();
+		expect(mockFetch).not.toHaveBeenCalledWith(
+			expect.stringContaining('/v2-beta/'),
+			expect.anything()
+		);
+	});
+
+	it('applies only the background when only the background is set', async () => {
+		withDefaultStyle({ background: { color: '#f4f4f4' } });
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await screen.findByTestId('app')).toHaveStyle({
+				'background-color': '#f4f4f4'
+			})
+		);
+		expect(await container()).toHaveClass(
+			'descope-base-container',
+			'descope-login-container'
+		);
+		expect(await container()).not.toHaveAttribute('style');
+		expect(document.title).toBe('Descope');
+	});
+
+	it('applies only the width when only the width is set, keeping the shadow', async () => {
+		withDefaultStyle({ container: { width: '500px' } });
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' })
+		);
+		expect(await container()).toHaveClass('descope-base-container');
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
+	});
+
+	it('applies an image background', async () => {
+		withDefaultStyle({
+			background: { image: 'https://example.com/bg.png', color: 'red' }
+		});
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await screen.findByTestId('app')).toHaveStyle({
+				'background-image': 'url("https://example.com/bg.png")'
+			})
+		);
+	});
+
+	it('applies the title', async () => {
+		withDefaultStyle({ title: 'Acme login' });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Acme login'));
+	});
+
+	it('decodes a title with escaped CSS characters', async () => {
+		serveStyles({
+			theme: {
+				light: String.raw`[data-theme=light]{--descope-flow-hosting-title:"Acme\3b  Inc \7d  \22 x\22  \3c /style\3e ";--descope-flow-hosting-background-color:blue}`
+			}
+		});
+		render(<App />);
+
+		await waitFor(() =>
+			expect(document.title).toBe('Acme; Inc } "x" </style>')
+		);
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-color': 'blue'
+		});
+	});
+
+	it('reads the settings after a quoted title that holds raw CSS characters', async () => {
+		serveStyles({
+			theme: {
+				light:
+					'[data-theme=light]{--descope-flow-hosting-title:"a;b}c";--descope-flow-hosting-container-width:500px}'
+			}
+		});
+		render(<App />);
+
+		await waitFor(() => expect(document.title).toBe('a;b}c'));
+		expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' });
+	});
+
+	it('lets each URL param win over the style for its own setting only', async () => {
+		atSearch('?width=300px&title=From%20URL');
+		withDefaultStyle({
+			title: 'From style',
+			background: { color: 'blue' },
+			container: { width: '500px', height: '600px' }
+		});
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({
+				width: 'min(300px, 100dvw)',
+				'min-height': 'min(600px, 100dvh)'
+			})
+		);
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-color': 'blue'
+		});
+		expect(document.title).toBe('From URL');
+	});
+
+	it('lets the URL bg win over the style background', async () => {
+		atSearch('?bg=f4f4f4');
+		withDefaultStyle({ title: 'Styled', background: { color: 'blue' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-color': '#f4f4f4'
+		});
+	});
+
+	it('turns the shadow off from the style', async () => {
+		withDefaultStyle({ container: { shadow: 'none' } });
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await container()).not.toHaveClass('descope-base-container')
+		);
+		expect(await container()).toHaveClass('descope-login-container');
+	});
+
+	it('lets shadow=true in the URL win over a style without shadow', async () => {
+		atSearch('?shadow=true');
+		withDefaultStyle({ title: 'Styled', container: { shadow: 'none' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).toHaveClass('descope-base-container');
+	});
+
+	it('lets shadow=false in the URL win over a style with shadow', async () => {
+		atSearch('?shadow=false');
+		withDefaultStyle({ title: 'Styled', container: { shadow: 'lg' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).not.toHaveClass('descope-base-container');
+	});
+
+	it('loads the style shadow sizes for a shadow preset', async () => {
+		const lightGlobals = globalsCss(
+			'light',
+			{ container: { shadow: 'lg' } },
+			'--descope-shadow-wide-lg:0 10px 15px -3px;'
+		);
+		serveStyles({ theme: { light: lightGlobals } });
+		render(<App />);
+
+		await waitFor(() => expect(styleTag()?.textContent).toBe(lightGlobals));
+		// jsdom drops var() from inline styles, so the rendered shadow is checked in a real browser
+		expect(await container()).toHaveClass('descope-base-container');
+		expect(await screen.findByTestId('app')).toHaveAttribute(
+			'data-theme',
+			'light'
+		);
+	});
+
+	it('lets the style win over the deployment env', async () => {
+		env.REACT_APP_FLOW_WIDTH = '100px';
+		env.DESCOPE_BG = 'red';
+		withDefaultStyle({
+			background: { color: 'blue' },
+			container: { width: '500px' }
+		});
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' })
+		);
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-color': 'blue'
+		});
+	});
+
+	it('keeps the wide layout of the SSO setup flows', async () => {
+		env.DESCOPE_FLOW_ID = 'sso-config';
+		withDefaultStyle({ title: 'Styled', container: { width: '500px' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).toHaveClass('descope-wide-container');
+		expect(await container()).not.toHaveAttribute('style');
+	});
+
+	it('ignores a wide layout in the style', async () => {
+		withDefaultStyle(
+			{ title: 'Styled' },
+			'--descope-flow-hosting-container-wide:true;'
+		);
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).toHaveClass('descope-login-container');
+		expect(await container()).not.toHaveClass('descope-wide-container');
+	});
+
+	it('reads the style named in the URL, not the default style', async () => {
+		atSearch('?style=brand');
+		serveStyles({
+			theme: { light: globalsCss('light', { background: { color: 'blue' } }) },
+			brand: { light: '[data-theme=light]{--descope-colors-primary-main:#111}' }
+		});
+		render(<App />);
+		await styleFetched('brand');
+		await expectDefaultLook();
+		expect(mockFetch).not.toHaveBeenCalledWith(
+			styleUrl('theme'),
+			expect.anything()
+		);
+	});
+
+	it('reads the dark flavor in dark theme', async () => {
+		atSearch('?style=brand&theme=dark');
+		serveStyles({
+			brand: {
+				light: globalsCss('light', { background: { color: 'white' } }),
+				dark: globalsCss('dark', { background: { color: 'black' } })
+			}
+		});
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await screen.findByTestId('app')).toHaveStyle({
+				'background-color': 'black'
+			})
+		);
+	});
+
+	it('loads the style palette on the page for a palette background', async () => {
+		const lightGlobals = globalsCss(
+			'light',
+			{ background: { color: 'var(--descope-colors-surface-highlight)' } },
+			'--descope-colors-surface-highlight:#f4f5f6;'
+		);
+		serveStyles({ theme: { light: lightGlobals } });
+		render(<App />);
+
+		await waitFor(() => expect(styleTag()?.textContent).toBe(lightGlobals));
+		// jsdom drops var() from inline styles, so the resolved color is checked in a real browser
+		expect(await screen.findByTestId('app')).toHaveAttribute(
+			'data-theme',
+			'light'
+		);
+	});
+
+	it('loads the named style palette for the dark flavor', async () => {
+		atSearch('?style=brand&theme=dark');
+		const darkGlobals = globalsCss(
+			'dark',
+			{ background: { color: 'var(--descope-colors-primary-main)' } },
+			'--descope-colors-primary-main:#111111;'
+		);
+		serveStyles({ brand: { dark: darkGlobals } });
+		render(<App />);
+
+		await waitFor(() => expect(styleTag()?.textContent).toBe(darkGlobals));
+		expect(await screen.findByTestId('app')).toHaveAttribute(
+			'data-theme',
+			'dark'
+		);
+	});
+
+	it('does not load the palette for a plain color', async () => {
+		withDefaultStyle({ background: { color: '#f4f4f4' } });
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await screen.findByTestId('app')).toHaveStyle({
+				'background-color': '#f4f4f4'
+			})
+		);
+		expect(styleTag()).toBeNull();
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('data-theme');
+	});
+
+	it('ignores an unknown shadow preset', async () => {
+		withDefaultStyle({ container: { shadow: 'huge' } });
+		const style = readFlowHostingStyle(
+			await fetchStyleJson({ projectId }),
+			'light'
+		);
+		expect(style?.container?.shadow).toBeUndefined();
+	});
+
+	it('ignores an invalid style size', async () => {
+		withDefaultStyle({ title: 'Styled', container: { width: 'calc(1px)' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+		expect(await container()).not.toHaveAttribute('style');
 	});
 });
