@@ -1,7 +1,7 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useCallback, CSSProperties } from 'react';
+import React, { useEffect, useMemo, useState, CSSProperties } from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -10,6 +10,7 @@ import useOidcMfa from './hooks/useOidcMfa';
 import useClearPrePaintBg from './hooks/useClearPrePaintBg';
 import { env } from './env';
 import { logger } from './utils/logger';
+import { prefixBareHexColor, toViewportSize } from './utils/stringUtils';
 import {
 	getFormParams,
 	isNoSessionError,
@@ -17,54 +18,43 @@ import {
 	reportWidgetFlowUnauthenticated
 } from './utils/widgetPopup';
 import {
-	isFaviconUrlSecure,
-	resolveFaviconUrl,
+	resolveFedAppFaviconUrl,
+	flowHostingFaviconFromStyle,
+	applyFavicon,
 	resolveThemeFlavor
 } from './utils/favicon';
+import {
+	fetchStyleJson,
+	readFlowHostingStyle,
+	FlowHostingStyle,
+	shadowCss
+} from './utils/flowHostingStyle';
 import { addAuthHostingHeader } from './shared/authHostingHeader';
 import { projectRegex } from './shared/projectRegex';
 
 const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
 
-/** Bare hex (no leading #) so ?bg=ffffff works; raw # in query strings is not sent by browsers (fragment delimiter). */
-const BARE_HEX_COLOR = /^[0-9A-Fa-f]{3,4}$|^[0-9A-Fa-f]{6}$|^[0-9A-Fa-f]{8}$/;
-
-const normalizeBackgroundParam = (
-	value: string | null | undefined
-): string | undefined => {
-	if (!value) return undefined;
-	const trimmed = value.trim();
-	if (BARE_HEX_COLOR.test(trimmed)) return `#${trimmed}`;
-	return value;
-};
-
 /// Parse the width & height options allowing amounts like "50%" or "800px"
 const getSizingValue = ({
 	urlParams,
 	key,
+	styleValue,
 	envVar
 }: {
 	urlParams: URLSearchParams;
-	key: string;
+	key: 'width' | 'height';
+	styleValue?: string;
 	envVar: string;
 }) => {
-	const value = urlParams.get(key) ?? env[envVar];
+	const value = urlParams.get(key) ?? styleValue ?? env[envVar];
 	if (value === undefined) return undefined;
 
-	const [match, amount, unit] = /^(\d+)(px|%)$/.exec(value ?? '') ?? [];
-
-	if (!match) {
+	const size = toViewportSize(value, key);
+	if (size === undefined) {
 		// eslint-disable-next-line no-console
 		console.error(`'${key}' is set to invalid value ${JSON.stringify(value)}`);
-		return undefined;
 	}
-
-	const unitMapping: Record<string, string> = {
-		px: 'px',
-		'%': key === 'width' ? 'dvw' : 'dvh'
-	};
-
-	return parseInt(amount, 10) + unitMapping[unit];
+	return size;
 };
 
 const getClientParams = (urlParams: URLSearchParams) => {
@@ -101,7 +91,6 @@ const App = () => {
 	projectId = pathnameProjectId ?? envProjectId ?? '';
 
 	useOidcMfa();
-	useClearPrePaintBg();
 
 	const urlParams = useMemo(
 		() => new URLSearchParams(window.location.search),
@@ -111,79 +100,69 @@ const App = () => {
 	let ssoAppId = urlParams.get('sso_app_id') || '';
 	ssoAppId = ssoAppRegex.exec(ssoAppId)?.[0] || '';
 
-	// Memoize updateFavicon with useCallback
-	const updateFavicon = useCallback(async () => {
-		logger.log('Starting favicon update with:', {
-			defaultFaviconUrl,
-			ssoAppId,
-			projectId,
-			faviconUrlTemplate
-		});
+	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
-		if (!defaultFaviconUrl) {
-			logger.log('Missing defaultFaviconUrl skipping favicon update');
-			return;
-		}
+	const flavor = resolveThemeFlavor(
+		urlParams.get('theme') || env.DESCOPE_FLOW_THEME
+	);
 
-		const faviconUrl = faviconUrlTemplate
-			.replace('{projectId}', projectId)
-			.replace('{ssoAppId}', ssoAppId);
-
-		logger.log('Generated faviconUrl:', faviconUrl);
-
-		if (!isFaviconUrlSecure(faviconUrl)) {
-			logger.log('URL is not secure, using default favicon');
-			return;
-		}
-
-		logger.log('URL is secure, fetching favicon...');
-
-		// If ssoAppId is not provided, fallback to using the default favicon URL.
-		let existingFaviconUrl = defaultFaviconUrl;
-		if (ssoAppId) {
-			logger.log('Checking custom favicon for ssoAppId:', ssoAppId);
-			const faviconStyleId =
-				urlParams.get('style') || env.DESCOPE_STYLE_ID || '';
-			const themeFlavor = resolveThemeFlavor(
-				urlParams.get('theme') || env.DESCOPE_FLOW_THEME
-			);
-			existingFaviconUrl = await resolveFaviconUrl({
-				perAppUrl: faviconUrl,
-				projectId,
-				styleId: faviconStyleId,
-				themeFlavor,
-				faviconUrlTemplate,
-				defaultFaviconUrl
-			});
-		}
-
-		let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
-		if (!link) {
-			logger.log('Creating new favicon link element');
-			link = document.createElement('link');
-			link.rel = 'icon';
-			document.getElementsByTagName('head')[0].appendChild(link);
-		}
-		link.href = existingFaviconUrl;
-
-		logger.log('Favicon updated to:', existingFaviconUrl);
-	}, [projectId, ssoAppId, faviconUrlTemplate, defaultFaviconUrl, urlParams]);
-
-	// Run immediately and also when dependencies change
+	// Settings from the style fill in for any URL param that is not set
+	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
+	const [styleLoaded, setStyleLoaded] = useState(false);
+	useClearPrePaintBg(styleLoaded);
 	useEffect(() => {
-		updateFavicon();
-	}, [updateFavicon]);
+		let active = true;
+		(async () => {
+			const styleJson = await fetchStyleJson({ projectId, styleId });
+			if (!active) return;
+			setStyleLoaded(true);
+			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
 
-	const title = urlParams.get('title');
+			if (!defaultFaviconUrl) return;
+			const favicon = ssoAppId
+				? await resolveFedAppFaviconUrl({
+						perAppUrl: faviconUrlTemplate
+							.replace('{projectId}', projectId)
+							.replace('{ssoAppId}', ssoAppId),
+						styleJson,
+						themeFlavor: flavor,
+						defaultFaviconUrl
+					})
+				: flowHostingFaviconFromStyle(styleJson, flavor) || defaultFaviconUrl;
+			if (active) applyFavicon(favicon);
+		})().catch((e) => logger.error('Error loading the style:', e));
+		return () => {
+			active = false;
+		};
+	}, [
+		projectId,
+		styleId,
+		flavor,
+		ssoAppId,
+		faviconUrlTemplate,
+		defaultFaviconUrl
+	]);
 
-	// Update the document title when provided via the title query param
+	// Palette colors and shadow sizes resolve against the style's own CSS vars,
+	// loaded here and scoped by the data-theme the page root carries
+	const styleCss = hostingStyle?.styleCss;
+	useEffect(() => {
+		if (!styleCss) return undefined;
+		const el = document.createElement('style');
+		el.setAttribute('data-flow-hosting-style', '');
+		el.textContent = styleCss;
+		document.head.appendChild(el);
+		return () => el.remove();
+	}, [styleCss]);
+
+	const title = urlParams.get('title') || hostingStyle?.title;
+
+	// Update the document title when provided via the title query param or the style
 	useEffect(() => {
 		if (title) {
 			document.title = title;
 		}
 	}, [title]);
-
-	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
 	const flowId =
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
@@ -197,8 +176,12 @@ const App = () => {
 
 	const tenantId = urlParams.get('tenant') || env.DESCOPE_TENANT_ID;
 
-	const background = normalizeBackgroundParam(
-		urlParams.get('bg') || env.DESCOPE_BG || env.DESCOPE_BG_COLOR
+	const background = prefixBareHexColor(
+		urlParams.get('bg') ||
+			hostingStyle?.background?.image ||
+			hostingStyle?.background?.color ||
+			env.DESCOPE_BG ||
+			env.DESCOPE_BG_COLOR
 	);
 
 	const storeLastAuthUser =
@@ -260,16 +243,26 @@ const App = () => {
 			flowId === 'saml-config' ||
 			flowId === 'sso-config';
 
-		const shadow = urlParams.get('shadow') !== 'false';
+		const shadowParam = urlParams.get('shadow');
+		const stylePreset =
+			shadowParam === null ? hostingStyle?.container?.shadow : undefined;
+		const shadow =
+			shadowParam !== null ? shadowParam !== 'false' : stylePreset !== 'none';
 
+		// A style size would turn off the wide layout, which these pages need
+		const styleContainer = isWideContainer
+			? undefined
+			: hostingStyle?.container;
 		const width = getSizingValue({
 			urlParams,
 			key: 'width',
+			styleValue: styleContainer?.width,
 			envVar: 'REACT_APP_FLOW_WIDTH'
 		});
 		const height = getSizingValue({
 			urlParams,
 			key: 'height',
+			styleValue: styleContainer?.height,
 			envVar: 'REACT_APP_FLOW_HEIGHT'
 		});
 		const hasWidthHeight = width !== undefined || height !== undefined;
@@ -284,11 +277,12 @@ const App = () => {
 		// This is sensitive to mobile
 		const css: CSSProperties = {
 			width: width !== undefined ? `min(${width}, 100dvw)` : undefined,
-			minHeight: height !== undefined ? `min(${height}, 100dvh)` : undefined
+			minHeight: height !== undefined ? `min(${height}, 100dvh)` : undefined,
+			boxShadow: shadowCss(stylePreset)
 		};
 
 		return { containerCss: css, containerClasses: classes };
-	}, [urlParams, flowId]);
+	}, [urlParams, flowId, hostingStyle]);
 
 	const client = useMemo(() => getClientParams(urlParams), [urlParams]);
 
@@ -341,6 +335,9 @@ const App = () => {
 		})
 	};
 
+	// Rendering before the style arrives would flash the default look
+	if (!styleLoaded) return null;
+
 	return (
 		<AuthProvider
 			projectId={projectId}
@@ -349,7 +346,12 @@ const App = () => {
 			storeLastAuthenticatedUser={storeLastAuthUser}
 			persistTokens={persistTokens}
 		>
-			<div className="app" style={bodyCss} data-testid="app">
+			<div
+				className="app"
+				style={bodyCss}
+				data-testid="app"
+				data-theme={styleCss ? flavor : undefined}
+			>
 				{!done && projectId && flowId && (
 					<div
 						className={containerClasses}
