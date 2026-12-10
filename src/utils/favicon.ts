@@ -105,12 +105,12 @@ const pick = (href: string, source: string) => {
 };
 
 /**
- * Picks the favicon for a login page that belongs to an app. The first one found wins:
- * 1. The app's favicon. A dark theme uses the app's `favicon-dark.ico` if it exists.
+ * Picks the favicon for a login page that belongs to a federated app. The first one found wins:
+ * 1. The federated app's favicon. A dark theme uses its `favicon-dark.ico` if it exists.
  * 2. The style's favicon for the current theme (light or dark).
  * 3. The default Descope icon.
  */
-const resolveAppFaviconUrl = async ({
+const resolveFedAppFaviconUrl = async ({
 	perAppUrl,
 	projectId,
 	styleId,
@@ -172,7 +172,7 @@ const applyFavicon = (href: string) => {
 export {
 	isFaviconUrlSecure,
 	resolveThemeFlavor,
-	resolveAppFaviconUrl,
+	resolveFedAppFaviconUrl,
 	flowHostingFaviconFromStyle,
 	applyFavicon
 };
