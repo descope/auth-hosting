@@ -159,7 +159,7 @@ const flowHostingFaviconFromStyle = (style: unknown, flavor: ThemeFlavor) =>
 	extractStyleFavicon(style, flavor, FLOW_HOSTING_FAVICON_KEY);
 
 /** Points the page's icon link at href, adding the link when the page has none. */
-const setFavicon = (href: string) => {
+const applyFavicon = (href: string) => {
 	let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
 	if (!link) {
 		link = document.createElement('link');
@@ -175,6 +175,6 @@ export {
 	resolveThemeFlavor,
 	resolveFaviconUrl,
 	flowHostingFaviconFromStyle,
-	setFavicon
+	applyFavicon
 };
 export type { ThemeFlavor };

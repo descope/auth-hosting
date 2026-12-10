@@ -26,7 +26,7 @@ import {
 import {
 	isFaviconUrlSecure,
 	resolveFaviconUrl,
-	setFavicon,
+	applyFavicon,
 	resolveThemeFlavor
 } from './utils/favicon';
 import {
@@ -150,7 +150,7 @@ const App = () => {
 				defaultFaviconUrl
 			});
 		}
-		setFavicon(existingFaviconUrl);
+		applyFavicon(existingFaviconUrl);
 	}, [projectId, ssoAppId, faviconUrlTemplate, defaultFaviconUrl, urlParams]);
 
 	// Run immediately and also when dependencies change
@@ -171,7 +171,7 @@ const App = () => {
 		fetchFlowHostingStyle({ projectId, styleId, flavor }).then((style) => {
 			if (!active) return;
 			setHostingStyle(style);
-			if (style?.favicon && !ssoAppId) setFavicon(style.favicon);
+			if (style?.favicon && !ssoAppId) applyFavicon(style.favicon);
 		});
 		return () => {
 			active = false;
