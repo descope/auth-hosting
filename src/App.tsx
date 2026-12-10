@@ -50,9 +50,7 @@ const getSizingValue = ({
 	const value = urlParams.get(key) ?? styleValue ?? env[envVar];
 	if (value === undefined) return undefined;
 
-	const size = 
-        
-        (value, key);
+	const size = toViewportSize(value, key);
 	if (size === undefined) {
 		// eslint-disable-next-line no-console
 		console.error(`'${key}' is set to invalid value ${JSON.stringify(value)}`);
