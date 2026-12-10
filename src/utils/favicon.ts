@@ -1,5 +1,5 @@
 import { logger } from './logger';
-import { readCssUrl } from './stringUtils';
+import { readCssUrl, styleJsonUrlFromFaviconTemplate } from './stringUtils';
 
 type ThemeFlavor = 'light' | 'dark';
 
@@ -86,20 +86,17 @@ const extractStyleFavicon = (
 ) =>
 	faviconForFlavor(style, flavor, key) ?? faviconForFlavor(style, 'light', key);
 
-// The style JSON sits beside the per-app favicon: same base, the app segment replaced by
-// "<styleId>.json". Undefined when the template does not have that shape or is not https.
 const styleJsonUrl = (
 	faviconUrlTemplate: string,
 	projectId: string,
 	styleId: string
 ) => {
-	const url = faviconUrlTemplate
-		.replace('{projectId}', projectId)
-		.replace(
-			'{ssoAppId}/assets/favicon.ico',
-			`${encodeURIComponent(styleId)}.json`
-		);
-	return !url.includes('{') && isFaviconUrlSecure(url) ? url : undefined;
+	const url = styleJsonUrlFromFaviconTemplate(
+		faviconUrlTemplate,
+		projectId,
+		styleId
+	);
+	return url && isFaviconUrlSecure(url) ? url : undefined;
 };
 
 const pick = (href: string, source: string) => {
