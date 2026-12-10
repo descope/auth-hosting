@@ -314,7 +314,7 @@ describe('App component', () => {
 			const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
 			render(<App />);
-			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+			fireEvent.click(await screen.findByTestId('descope-button-with-output'));
 
 			await waitFor(() => {
 				expect(warnSpy).toHaveBeenCalledWith(
@@ -330,7 +330,7 @@ describe('App component', () => {
 			mockFlowOutput = { onSuccessRedirectUrl: 'myapp://callback' };
 
 			render(<App />);
-			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+			fireEvent.click(await screen.findByTestId('descope-button-with-output'));
 
 			await waitFor(() => {
 				expect(window.location.assign).toHaveBeenCalledWith('myapp://callback');
