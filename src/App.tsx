@@ -333,7 +333,7 @@ const App = () => {
 				return;
 			}
 			if (e?.detail?.flowOutput?.onSuccessRedirectUrl) {
-				// make sure to validate the URL in the flow against approved domains
+				// block script/data-like schemes; custom app schemes are allowed
 				const redirectUrl = getSafeRedirectUrl(
 					e?.detail?.flowOutput?.onSuccessRedirectUrl
 				);

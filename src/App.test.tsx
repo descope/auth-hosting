@@ -306,6 +306,36 @@ describe('App component', () => {
 			});
 		});
 
+		it('does not follow a javascript: onSuccessRedirectUrl', async () => {
+			env.DESCOPE_FLOW_ID = 'sign-up-or-in';
+			// eslint-disable-next-line no-script-url
+			mockFlowOutput = { onSuccessRedirectUrl: 'javascript:void(0)' };
+			const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+			render(<App />);
+			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+
+			await waitFor(() => {
+				expect(warnSpy).toHaveBeenCalledWith(
+					'Ignoring onSuccessRedirectUrl with unsupported scheme'
+				);
+			});
+			expect(window.location.assign).not.toHaveBeenCalled();
+			warnSpy.mockRestore();
+		});
+
+		it('follows a custom app scheme onSuccessRedirectUrl', async () => {
+			env.DESCOPE_FLOW_ID = 'sign-up-or-in';
+			mockFlowOutput = { onSuccessRedirectUrl: 'myapp://callback' };
+
+			render(<App />);
+			fireEvent.click(screen.getByTestId('descope-button-with-output'));
+
+			await waitFor(() => {
+				expect(window.location.assign).toHaveBeenCalledWith('myapp://callback');
+			});
+		});
+
 		it('navigates nowhere when the flow carries no redirect', async () => {
 			env.DESCOPE_FLOW_ID = 'sign-up-or-in';
 			mockFlowOutput = {};
