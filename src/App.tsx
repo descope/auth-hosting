@@ -1,7 +1,13 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useState, CSSProperties } from 'react';
+import React, {
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	CSSProperties
+} from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -58,6 +64,22 @@ const getSizingValue = ({
 	return size;
 };
 
+// On a plain page the card's own corners blend in, so the corners people see are drawn by the
+// container: its shadow, and in the wide layout its scroll clip. Both must follow the corner
+// radius the style gives the flow's root container.
+const readFlowCardRadius = (container: HTMLElement | null) => {
+	const root = container
+		?.querySelector('descope-wc')
+		?.shadowRoot?.getElementById('ROOT');
+	return (
+		(root &&
+			getComputedStyle(root)
+				.getPropertyValue('--descope-container-border-radius')
+				.trim()) ||
+		undefined
+	);
+};
+
 const getClientParams = (urlParams: URLSearchParams) => {
 	// Build an array of [key,value] pairs and filter those starting with the prefix.
 	const clientParams: { [key: string]: string } = {};
@@ -111,6 +133,8 @@ const App = () => {
 	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
 	const [styleLoaded, setStyleLoaded] = useState(false);
 	useClearPrePaintBg(styleLoaded);
+	const containerRef = useRef<HTMLDivElement>(null);
+	const [cardRadius, setCardRadius] = useState<string>();
 	useEffect(() => {
 		let active = true;
 		(async () => {
@@ -279,11 +303,12 @@ const App = () => {
 		const css: CSSProperties = {
 			width: width !== undefined ? `min(${width}, 100dvw)` : undefined,
 			minHeight: height !== undefined ? `min(${height}, 100dvh)` : undefined,
-			boxShadow: shadowCss(stylePreset)
+			boxShadow: shadowCss(stylePreset),
+			borderRadius: cardRadius
 		};
 
 		return { containerCss: css, containerClasses: classes };
-	}, [urlParams, flowId, hostingStyle]);
+	}, [urlParams, flowId, hostingStyle, cardRadius]);
 
 	const client = useMemo(() => getClientParams(urlParams), [urlParams]);
 
@@ -297,6 +322,7 @@ const App = () => {
 		styleId,
 		form,
 		client,
+		onReady: () => setCardRadius(readFlowCardRadius(containerRef.current)),
 		onError: (e: CustomEvent<{ errorCode?: string }>) => {
 			// No usable session here. Hand back to the app rather than signing
 			// the user in ourselves - see reportWidgetFlowUnauthenticated.
@@ -363,6 +389,7 @@ const App = () => {
 			>
 				{!done && projectId && flowId && (
 					<div
+						ref={containerRef}
 						className={containerClasses}
 						style={containerCss}
 						data-testid="descope-component"

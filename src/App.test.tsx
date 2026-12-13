@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import React, { PropsWithChildren } from 'react';
 import {
+	act,
 	render,
 	fireEvent,
 	screen,
@@ -397,6 +398,38 @@ describe('App component', () => {
 				'descope-base-container',
 				'descope-wide-container'
 			);
+		});
+
+		const renderFlowCard = (component: HTMLElement, radius: string) => {
+			const wc = document.createElement('descope-wc');
+			const root = document.createElement('div');
+			root.id = 'ROOT';
+			root.style.setProperty('--descope-container-border-radius', radius);
+			wc.attachShadow({ mode: 'open' }).appendChild(root);
+			component.appendChild(wc);
+		};
+		const flowReady = () =>
+			act(() => mockDescope.mock.calls.at(-1)[0].onReady());
+
+		it.each(['?wide=true', ''])(
+			'gives the container the flow card corners once the flow is ready (%s)',
+			async (search) => {
+				window.location.search = search;
+				render(<App />);
+				const component = await screen.findByTestId('descope-component');
+				renderFlowCard(component, '0px');
+				flowReady();
+
+				expect(component).toHaveStyle({ borderRadius: '0px' });
+			}
+		);
+
+		it('keeps the default corners when the flow card is not found', async () => {
+			render(<App />);
+			const component = await screen.findByTestId('descope-component');
+			flowReady();
+
+			expect(component).not.toHaveAttribute('style');
 		});
 
 		it('wide irrelevant if width/height set', async () => {
