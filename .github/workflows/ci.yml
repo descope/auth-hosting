@@ -113,9 +113,15 @@ jobs:
       id-token: write
     env:
       IMAGE_NAME: auth-hosting
+      # On a pull request the image is the PR's head commit, not GitHub's merge commit, so
+      # `sha-<head>` exists and Deploy Service (descope/deployment) can find a hotfix PR's image.
+      BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      DOCKER_METADATA_PR_HEAD_SHA: 'true' # docker/metadata-action: {{sha}} is the PR head
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BUILD_SHA }}
       - name: Create docker ignore
         run: |
           cp .gitignore .dockerignore
@@ -158,4 +164,5 @@ jobs:
           labels: |
             ${{ steps.meta.outputs.labels }}
             org.opencontainers.image.description=${{ steps.meta.outputs.description}}
-          outputs: type=image,name=target,annotation-index.org.opencontainers.image.description=${{ steps.meta.outputs.description}},annotation-index.github.sha=${{github.sha}}
+            github.sha=${{ env.BUILD_SHA }}
+          outputs: type=image,name=target,annotation-index.org.opencontainers.image.description=${{ steps.meta.outputs.description}},annotation-index.github.sha=${{ env.BUILD_SHA }}
