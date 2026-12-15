@@ -40,6 +40,7 @@ import { addAuthHostingHeader } from './shared/authHostingHeader';
 import { projectRegex } from './shared/projectRegex';
 
 const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
+const SSO_QUERY_PARAMS_MAX_AGE_MS = 10 * 60 * 1000;
 
 /// Parse the width & height options allowing amounts like "50%" or "800px"
 const getSizingValue = ({
@@ -192,9 +193,10 @@ const App = () => {
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
 
 	// The flow web component removes sso_app_id from the URL and keeps it in this
-	// sessionStorage entry (@descope/web-component 4.8.4, oidcSession.ts). Once the
-	// flow is ready the entry exists only for a reload of a federated login, so a
-	// later plain visit in the same tab never shows the app's favicon.
+	// sessionStorage entry (@descope/web-component 4.8.4, oidcSession.ts). It
+	// restores the entry only on a reload within SSO_QUERY_PARAMS_MAX_AGE_MS, but
+	// keeps an older one in the tab, so the same cap is applied here. Its 24h cap
+	// for an entry with an OIDC error redirect is deliberately not mirrored.
 	const onReady = useCallback(() => {
 		if (ssoAppId) return;
 		try {
@@ -202,6 +204,7 @@ const App = () => {
 				sessionStorage.getItem(`dls_sso_query_params_${projectId}_${flowId}`) ||
 					'{}'
 			);
+			if (!(Date.now() - entry?.ts < SSO_QUERY_PARAMS_MAX_AGE_MS)) return;
 			setStoredSsoAppId(
 				ssoAppRegex.exec(entry?.params?.ssoAppId ?? '')?.[0] || ''
 			);

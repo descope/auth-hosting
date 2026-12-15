@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom';
 import React, { PropsWithChildren } from 'react';
 import {
-	act,
 	render,
 	fireEvent,
 	screen,
@@ -22,31 +21,50 @@ const mockAuthProvider = jest.fn();
 // onSuccessRedirectUrl, so a test needs to be able to put one there.
 let mockFlowOutput: Record<string, unknown> = {};
 
-jest.mock('@descope/react-sdk', () => ({
-	...jest.requireActual('@descope/react-sdk'),
-	Descope: ({ onSuccess, ...props }: { onSuccess: (e?: unknown) => void }) => {
-		mockDescope(props);
-		return (
-			<>
-				<button data-testid="descope-button" type="button" onClick={onSuccess}>
-					Descope
-				</button>
-				<button
-					data-testid="descope-button-with-output"
-					type="button"
-					onClick={() => onSuccess({ detail: { flowOutput: mockFlowOutput } })}
-				>
-					Descope with output
-				</button>
-			</>
-		);
-	},
-	AuthProvider: (props: PropsWithChildren<{ [key: string]: string }>) => {
-		const { children } = props;
-		mockAuthProvider(props);
-		return <div>{children}</div>;
-	}
-}));
+jest.mock('@descope/react-sdk', () => {
+	// taken now: beforeEach resets the module registry, and a React copy
+	// required later is not the one that renders this component
+	const { useEffect } = jest.requireActual('react');
+	return {
+		...jest.requireActual('@descope/react-sdk'),
+		Descope: ({
+			onSuccess,
+			...props
+		}: {
+			onSuccess: (e?: unknown) => void;
+			onReady?: () => void;
+		}) => {
+			mockDescope(props);
+			// the flow web component fires ready once it renders
+			useEffect(() => props.onReady?.(), []);
+			return (
+				<>
+					<button
+						data-testid="descope-button"
+						type="button"
+						onClick={onSuccess}
+					>
+						Descope
+					</button>
+					<button
+						data-testid="descope-button-with-output"
+						type="button"
+						onClick={() =>
+							onSuccess({ detail: { flowOutput: mockFlowOutput } })
+						}
+					>
+						Descope with output
+					</button>
+				</>
+			);
+		},
+		AuthProvider: (props: PropsWithChildren<{ [key: string]: string }>) => {
+			const { children } = props;
+			mockAuthProvider(props);
+			return <div>{children}</div>;
+		}
+	};
+});
 
 const validProjectId = 'P2Sn0gttY5sY4Zu6WDGAAEJ4VTrv';
 const invalidProjectId = 'P2Qbs5l8F1kD1g2inbBktiCDumm';
@@ -697,27 +715,24 @@ describe('App component', () => {
 				afterEach(() => sessionStorage.clear());
 
 				// The flow web component keeps the removed params under this key
-				const readyWithStoredEntry = async (entry: unknown) => {
-					await waitFor(() => expect(mockDescope).toHaveBeenCalled());
-					const { flowId: renderedFlowId, onReady } =
-						mockDescope.mock.calls.at(-1)[0];
+				const storeEntry = (entry: unknown) =>
 					sessionStorage.setItem(
-						`dls_sso_query_params_P1234567890123456789012345678901_${renderedFlowId}`,
+						`dls_sso_query_params_P1234567890123456789012345678901_${
+							env.DESCOPE_FLOW_ID || 'sign-up-or-in'
+						}`,
 						JSON.stringify(entry)
 					);
-					act(() => onReady());
-				};
+
+				const appFaviconUrl =
+					'https://example.com/P1234567890123456789012345678901/testSsoAppId/assets/favicon.ico';
 
 				it('should use the app favicon from the flow stored params', async () => {
-					render(<App />);
-					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+					storeEntry({ params: { ssoAppId: 'testSsoAppId' }, ts: Date.now() });
 
-					await readyWithStoredEntry({
-						params: { ssoAppId: 'testSsoAppId' },
-						ts: Date.now()
-					});
+					render(<App />);
 
 					await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+					expect(mockFetch).toHaveBeenCalledWith(appFaviconUrl);
 					const styleFetches = mockFetch.mock.calls.filter(([url]) =>
 						String(url).endsWith('.json')
 					);
@@ -725,15 +740,24 @@ describe('App component', () => {
 				});
 
 				it('should keep the flow hosting favicon when the stored entry has no app', async () => {
+					storeEntry({ params: {}, ts: Date.now() });
+
 					render(<App />);
+
 					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+					expect(mockFetch).not.toHaveBeenCalledWith(appFaviconUrl);
+				});
 
-					await readyWithStoredEntry({ params: {}, ts: Date.now() });
-
-					await new Promise((r) => {
-						setTimeout(r, 50);
+				it('should ignore a stored entry older than the flow restores', async () => {
+					storeEntry({
+						params: { ssoAppId: 'testSsoAppId' },
+						ts: Date.now() - 11 * 60 * 1000
 					});
-					expect(headIcon()).toBe(hostingFavicon);
+
+					render(<App />);
+
+					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+					expect(mockFetch).not.toHaveBeenCalledWith(appFaviconUrl);
 				});
 			});
 		});
