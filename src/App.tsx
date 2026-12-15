@@ -116,18 +116,32 @@ const App = () => {
 	);
 
 	// Settings from the style fill in for any URL param that is not set
-	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
+	const [styleJson, setStyleJson] = useState<unknown>();
 	const [styleLoaded, setStyleLoaded] = useState(false);
 	useClearPrePaintBg(styleLoaded);
 	useEffect(() => {
 		let active = true;
-		(async () => {
-			const styleJson = await fetchStyleJson({ projectId, styleId });
-			if (!active) return;
-			setStyleLoaded(true);
-			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
+		fetchStyleJson({ projectId, styleId })
+			.then((json) => {
+				if (!active) return;
+				setStyleJson(json);
+				setStyleLoaded(true);
+			})
+			.catch((e) => logger.error('Error loading the style:', e));
+		return () => {
+			active = false;
+		};
+	}, [projectId, styleId]);
 
-			if (!defaultFaviconUrl) return;
+	const hostingStyle = useMemo<FlowHostingStyle | undefined>(
+		() => readFlowHostingStyle(styleJson, flavor),
+		[styleJson, flavor]
+	);
+
+	useEffect(() => {
+		if (!styleLoaded || !defaultFaviconUrl) return undefined;
+		let active = true;
+		(async () => {
 			const favicon = fedAppId
 				? await resolveFedAppFaviconUrl({
 						perAppUrl: faviconUrlTemplate
@@ -139,17 +153,18 @@ const App = () => {
 					})
 				: flowHostingFaviconFromStyle(styleJson, flavor) || defaultFaviconUrl;
 			if (active) applyFavicon(favicon);
-		})().catch((e) => logger.error('Error loading the style:', e));
+		})().catch((e) => logger.error('Error setting the favicon:', e));
 		return () => {
 			active = false;
 		};
 	}, [
-		projectId,
-		styleId,
-		flavor,
+		styleLoaded,
+		styleJson,
 		fedAppId,
+		flavor,
 		faviconUrlTemplate,
-		defaultFaviconUrl
+		defaultFaviconUrl,
+		projectId
 	]);
 
 	// Palette colors and shadow sizes resolve against the style's own CSS vars,

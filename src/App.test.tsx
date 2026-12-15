@@ -718,6 +718,10 @@ describe('App component', () => {
 					});
 
 					await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+					const styleFetches = mockFetch.mock.calls.filter(([url]) =>
+						String(url).endsWith('.json')
+					);
+					expect(styleFetches).toHaveLength(1);
 				});
 
 				it('should keep the flow hosting favicon when the stored entry has no app', async () => {
