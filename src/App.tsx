@@ -204,7 +204,8 @@ const App = () => {
 				sessionStorage.getItem(`dls_sso_query_params_${projectId}_${flowId}`) ||
 					'{}'
 			);
-			if (!(Date.now() - entry?.ts < SSO_QUERY_PARAMS_MAX_AGE_MS)) return;
+			if (!(Date.now() - (entry?.ts ?? 0) < SSO_QUERY_PARAMS_MAX_AGE_MS))
+				return;
 			setStoredSsoAppId(
 				ssoAppRegex.exec(entry?.params?.ssoAppId ?? '')?.[0] || ''
 			);
