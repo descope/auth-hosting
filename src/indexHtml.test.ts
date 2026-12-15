@@ -1,21 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 
-// The inline <script> in public/index.html that paints the bg color before
-// the bundle loads, see normalizeBackgroundParam in App.tsx for the React side.
-// Another inline script (the <base> anchor) runs first, so pick by content.
+// The inline <script> in public/index.html paints the bg color before the
+// bundle loads, see normalizeBackgroundParam in App.tsx for the React side.
 const html = fs.readFileSync(
 	path.join(__dirname, '..', 'public', 'index.html'),
 	'utf8'
 );
 const inlineScript =
-	Array.from(
-		new DOMParser()
-			.parseFromString(html, 'text/html')
-			.querySelectorAll('script:not([src])')
-	)
-		.map((script) => script.textContent ?? '')
-		.find((text) => text.includes('backgroundColor')) ?? '';
+	new DOMParser()
+		.parseFromString(html, 'text/html')
+		.querySelector('script:not([src])')?.textContent ?? '';
 
 const paintBg = (search: string, env?: Record<string, string>) => {
 	Object.defineProperty(window, 'location', {
