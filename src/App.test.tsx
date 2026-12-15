@@ -32,11 +32,12 @@ jest.mock('@descope/react-sdk', () => {
 			...props
 		}: {
 			onSuccess: (e?: unknown) => void;
-			onReady?: () => void;
+			onReady: () => void;
 		}) => {
 			mockDescope(props);
 			// the flow web component fires ready once it renders
-			useEffect(() => props.onReady?.(), []);
+			const { onReady } = props;
+			useEffect(() => onReady(), [onReady]);
 			return (
 				<>
 					<button
