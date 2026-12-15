@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import React, { PropsWithChildren } from 'react';
 import {
+	act,
 	render,
 	fireEvent,
 	screen,
@@ -672,6 +673,64 @@ describe('App component', () => {
 					`${contentBase}/P1234567890123456789012345678901/v2-beta/..%2Fx.json`,
 					expect.anything()
 				);
+			});
+
+			describe('after a reload, when the flow already removed sso_app_id from the URL', () => {
+				const hostingFavicon = 'data:image/png;base64,CCCC';
+
+				beforeEach(() => {
+					Object.defineProperty(window, 'location', {
+						value: { ...window.location, search: '', pathname: '/test' },
+						writable: true
+					});
+					serveStyle({
+						light: {
+							components: {
+								'descope-logo': {
+									host: `--descope-fed-apps-favicon-url:url(${styleFavicon});--descope-flow-hosting-favicon-url:url(${hostingFavicon});`
+								}
+							}
+						}
+					});
+				});
+
+				afterEach(() => sessionStorage.clear());
+
+				// The flow web component keeps the removed params under this key
+				const readyWithStoredEntry = async (entry: unknown) => {
+					await waitFor(() => expect(mockDescope).toHaveBeenCalled());
+					const { flowId: renderedFlowId, onReady } =
+						mockDescope.mock.calls.at(-1)[0];
+					sessionStorage.setItem(
+						`dls_sso_query_params_P1234567890123456789012345678901_${renderedFlowId}`,
+						JSON.stringify(entry)
+					);
+					act(() => onReady());
+				};
+
+				it('should use the app favicon from the flow stored params', async () => {
+					render(<App />);
+					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+
+					await readyWithStoredEntry({
+						params: { ssoAppId: 'testSsoAppId' },
+						ts: Date.now()
+					});
+
+					await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+				});
+
+				it('should keep the flow hosting favicon when the stored entry has no app', async () => {
+					render(<App />);
+					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+
+					await readyWithStoredEntry({ params: {}, ts: Date.now() });
+
+					await new Promise((r) => {
+						setTimeout(r, 50);
+					});
+					expect(headIcon()).toBe(hostingFavicon);
+				});
 			});
 		});
 

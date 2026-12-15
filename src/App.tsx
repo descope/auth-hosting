@@ -1,7 +1,13 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useState, CSSProperties } from 'react';
+import React, {
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+	CSSProperties
+} from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -100,6 +106,8 @@ const App = () => {
 
 	let ssoAppId = urlParams.get('sso_app_id') || '';
 	ssoAppId = ssoAppRegex.exec(ssoAppId)?.[0] || '';
+	const [storedSsoAppId, setStoredSsoAppId] = useState('');
+	const fedAppId = ssoAppId || storedSsoAppId;
 
 	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
@@ -120,11 +128,11 @@ const App = () => {
 			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
 
 			if (!defaultFaviconUrl) return;
-			const favicon = ssoAppId
+			const favicon = fedAppId
 				? await resolveFedAppFaviconUrl({
 						perAppUrl: faviconUrlTemplate
 							.replace('{projectId}', projectId)
-							.replace('{ssoAppId}', ssoAppId),
+							.replace('{ssoAppId}', fedAppId),
 						styleJson,
 						themeFlavor: flavor,
 						defaultFaviconUrl
@@ -139,7 +147,7 @@ const App = () => {
 		projectId,
 		styleId,
 		flavor,
-		ssoAppId,
+		fedAppId,
 		faviconUrlTemplate,
 		defaultFaviconUrl
 	]);
@@ -167,6 +175,25 @@ const App = () => {
 
 	const flowId =
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
+
+	// The flow web component removes sso_app_id from the URL and keeps it in this
+	// sessionStorage entry (@descope/web-component 4.8.4, oidcSession.ts). Once the
+	// flow is ready the entry exists only for a reload of a federated login, so a
+	// later plain visit in the same tab never shows the app's favicon.
+	const onReady = useCallback(() => {
+		if (ssoAppId) return;
+		try {
+			const entry = JSON.parse(
+				sessionStorage.getItem(`dls_sso_query_params_${projectId}_${flowId}`) ||
+					'{}'
+			);
+			setStoredSsoAppId(
+				ssoAppRegex.exec(entry?.params?.ssoAppId ?? '')?.[0] || ''
+			);
+		} catch (e) {
+			logger.error('Error reading the stored SSO app id:', e);
+		}
+	}, [ssoAppId, projectId, flowId]);
 
 	const debug =
 		urlParams.get('debug') === 'true' || env.DESCOPE_FLOW_DEBUG === 'true';
@@ -297,6 +324,7 @@ const App = () => {
 		styleId,
 		form,
 		client,
+		onReady,
 		onError: (e: CustomEvent<{ errorCode?: string }>) => {
 			// No usable session here. Hand back to the app rather than signing
 			// the user in ourselves - see reportWidgetFlowUnauthenticated.
