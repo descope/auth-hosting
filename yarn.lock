@@ -2199,15 +2199,15 @@
   resolved "https://registry.npmjs.org/@csstools/selector-specificity/-/selector-specificity-2.2.0.tgz"
   integrity sha512-+OJ9konv95ClSTOJCmMZqpd5+YGsB2S+x6w3E1oaM8UuR5j8nTNHYSz8c9BEPGDOCMQYIEEGlVPj/VY64iTbGw==
 
-"@descope/access-key-management-widget@0.10.21":
-  version "0.10.21"
-  resolved "https://registry.yarnpkg.com/@descope/access-key-management-widget/-/access-key-management-widget-0.10.21.tgz#8db06091e0afb1df2f3325c09f43fc1fc698ac77"
-  integrity sha512-Qe4NivfY4zGR/6urKB71y7LSfT3SotURyvQ3iKOsmMUbaS7UEGIkbr+RQf4q+FpaC5ppgcKZIBQJmWZCAwHGyw==
+"@descope/access-key-management-widget@0.11.5":
+  version "0.11.5"
+  resolved "https://registry.yarnpkg.com/@descope/access-key-management-widget/-/access-key-management-widget-0.11.5.tgz#9ddfd74703a9dc5bda2d62dcaac5c6660452645f"
+  integrity sha512-tqCIeWv2MjkLi9K0XpTuwG1b0qy60pPJQpTV+p5DnS7ZEgVe5qKT/zWylGhi3HIpWU+v6jcDddEuKh/Re76TbA==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2215,15 +2215,15 @@
     reselect "5.1.1"
     tslib "2.8.1"
 
-"@descope/applications-portal-widget@0.9.21":
-  version "0.9.21"
-  resolved "https://registry.yarnpkg.com/@descope/applications-portal-widget/-/applications-portal-widget-0.9.21.tgz#aea344ded1a3559eb9afe8226f219708f239540c"
-  integrity sha512-M8IqoUhsGtOZdd+fklPfxlmWVABMltDpSG/P+5ci8vvcmx452ZOz0cMvbuBGlam8VJ40HlHp38YtuIXGuuh1Lw==
+"@descope/applications-portal-widget@0.9.26":
+  version "0.9.26"
+  resolved "https://registry.yarnpkg.com/@descope/applications-portal-widget/-/applications-portal-widget-0.9.26.tgz#6063328103f4b4b581a9fec546425603d09f9993"
+  integrity sha512-ljPP7Rcc5hNsoqwJ+T6kRA/mqU8BHXPAj+03j+HCh0XPYhYWYeg4+kexUt7rR/iw0k7PMSB57CwQ3SKPGVTnLw==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2231,15 +2231,15 @@
     reselect "5.1.1"
     tslib "2.8.1"
 
-"@descope/audit-management-widget@0.9.21":
-  version "0.9.21"
-  resolved "https://registry.yarnpkg.com/@descope/audit-management-widget/-/audit-management-widget-0.9.21.tgz#36dee88a02ddca38040f231720363a1aca8a7d15"
-  integrity sha512-Phn8Wm0YQh2M5MFVOWtlafNwP6Qlo/iJfrH4ThQ52o+1ql5vUnhjMvDgALdlQUW3GRek4CLg0ChU2osDcHzWFw==
+"@descope/audit-management-widget@0.9.26":
+  version "0.9.26"
+  resolved "https://registry.yarnpkg.com/@descope/audit-management-widget/-/audit-management-widget-0.9.26.tgz#d9f7bc6f7e61113686f1e2332071d2d8d14be6ea"
+  integrity sha512-wkrahSG4u5EQx4YZtvUBP3o8/FGpr6zJj1O9qzEwGWSdrI2ixwO8hXj/MGbnYh7zztedCJ43dDJGqIGxJLUdyQ==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2247,10 +2247,10 @@
     reselect "5.1.1"
     tslib "2.8.1"
 
-"@descope/core-js-sdk@2.80.0":
-  version "2.80.0"
-  resolved "https://registry.yarnpkg.com/@descope/core-js-sdk/-/core-js-sdk-2.80.0.tgz#e44309917d843a1fb114901bfd8b3742e3e2d224"
-  integrity sha512-a//ZE/WHZAYkpjGyMq7eHlZp8ANO3UHq0VqGHWjiiLZ5fduxi1knlwuhnTnnnAmc8zNdt1CzK5Vu7PPRV9XpJA==
+"@descope/core-js-sdk@2.81.0":
+  version "2.81.0"
+  resolved "https://registry.yarnpkg.com/@descope/core-js-sdk/-/core-js-sdk-2.81.0.tgz#737c55af386acbad2c3f82ce4d9e757c06931bfd"
+  integrity sha512-0FJ+rXO8+hwzczD6IawAeAEDXpQ/1riSSAA1Fu8C0+9/qEe9Oq8yzIsocTagvkHdPvoV1yd2bgAFjM0oEZ4QRA==
   dependencies:
     jwt-decode "4.0.0"
     tslib "2.8.1"
@@ -2260,16 +2260,16 @@
   resolved "https://registry.yarnpkg.com/@descope/escape-markdown/-/escape-markdown-0.1.7.tgz#d35129f85fed0a9dd7f47b11e1f2afed8b1aead4"
   integrity sha512-bSLTh4SHMueYHFFM/xNALDqj2AOxvRWkR1X2DDHiUgCwmtSp36xen/GtsHbbzd0h50nh/Njkimi39we7KJdEew==
 
-"@descope/outbound-applications-widget@0.7.31":
-  version "0.7.31"
-  resolved "https://registry.yarnpkg.com/@descope/outbound-applications-widget/-/outbound-applications-widget-0.7.31.tgz#77bf91d015d43f7bddbc03252d90e3501dff428d"
-  integrity sha512-fWMYlF/tjoUCMcmOY7EojIq53LPGLN2k2hnmoTQ6BDwr3j+7BH7ziBrIWexZMIOuoDeDwwUzC6QuFshtch9p3A==
+"@descope/outbound-applications-widget@0.7.38":
+  version "0.7.38"
+  resolved "https://registry.yarnpkg.com/@descope/outbound-applications-widget/-/outbound-applications-widget-0.7.38.tgz#1162ffa62069ba5899bf2d5913a41fb0cb0fd16f"
+  integrity sha512-5/103aaNEuw0e9Mzbpoxwy6eg2yB3vTmjhrm3vVClp8Pacrf3czgpKXBD/r8LSUFaIMG47oopKxgMgQ+Fu3zew==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-component" "4.8.4"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-component" "4.10.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2277,33 +2277,33 @@
     reselect "5.1.1"
     tslib "2.8.1"
 
-"@descope/react-sdk@3.6.4":
-  version "3.6.4"
-  resolved "https://registry.yarnpkg.com/@descope/react-sdk/-/react-sdk-3.6.4.tgz#1a16f45deeeb93e286abe17ca73e1638f59edec9"
-  integrity sha512-w8C7o06xxVR+pkkARhufVENRHVJ+RKm79KL8MYSM1tjPEWE/YqCUkN6rgYBUDq2uSBTK+/+OdDwODe46NiPfyw==
+"@descope/react-sdk@3.6.11":
+  version "3.6.11"
+  resolved "https://registry.yarnpkg.com/@descope/react-sdk/-/react-sdk-3.6.11.tgz#d1e7745bb999f4fa25ed88b2dcfefd09f6f75ca4"
+  integrity sha512-MkXQ3yESLc1hQgkvm5PYqalNpg3djmKuNqB9WqWFrF/iRhc/tlaO6ZCt2QOTOulrfPovXTHfCyAdazwuqdTTig==
   dependencies:
-    "@descope/access-key-management-widget" "0.10.21"
-    "@descope/applications-portal-widget" "0.9.21"
-    "@descope/audit-management-widget" "0.9.21"
-    "@descope/core-js-sdk" "2.80.0"
-    "@descope/outbound-applications-widget" "0.7.31"
-    "@descope/role-management-widget" "0.10.21"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/tenant-profile-widget" "0.11.25"
-    "@descope/user-management-widget" "0.21.22"
-    "@descope/user-profile-widget" "0.21.11"
-    "@descope/web-component" "4.8.4"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/access-key-management-widget" "0.11.5"
+    "@descope/applications-portal-widget" "0.9.26"
+    "@descope/audit-management-widget" "0.9.26"
+    "@descope/core-js-sdk" "2.81.0"
+    "@descope/outbound-applications-widget" "0.7.38"
+    "@descope/role-management-widget" "0.10.26"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/tenant-profile-widget" "0.11.32"
+    "@descope/user-management-widget" "0.22.7"
+    "@descope/user-profile-widget" "0.21.18"
+    "@descope/web-component" "4.10.4"
+    "@descope/web-js-sdk" "1.58.0"
 
-"@descope/role-management-widget@0.10.21":
-  version "0.10.21"
-  resolved "https://registry.yarnpkg.com/@descope/role-management-widget/-/role-management-widget-0.10.21.tgz#487eec3e8d002a3bf0b31823fa1d1f7be6e0d7c6"
-  integrity sha512-z+U0RzbIkIvMWf06mWkrZ7OJbIWr4sqXvBxp5sMbPZj1ltXzZf9JPlAIJnqp7JPlKSkHgyyRGhwMlXXWXqAoUw==
+"@descope/role-management-widget@0.10.26":
+  version "0.10.26"
+  resolved "https://registry.yarnpkg.com/@descope/role-management-widget/-/role-management-widget-0.10.26.tgz#7006063060710bcdf485189d4150dc44edf4fffd"
+  integrity sha512-K7jHDmzUDyyXsSCFQOuJ7wGXLpkMw8LA6w+l9WazMIAt3f+AUAs8zy1ulpmEIem9285AuRjgzzJoRQBwvNfQ1w==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2311,40 +2311,40 @@
     reselect "5.1.1"
     tslib "2.8.1"
 
-"@descope/sdk-component-drivers@0.19.1":
-  version "0.19.1"
-  resolved "https://registry.yarnpkg.com/@descope/sdk-component-drivers/-/sdk-component-drivers-0.19.1.tgz#44b2d828975b1feae63681b03bbe55fa93eea742"
-  integrity sha512-qAMJngHOZQ3NcK9izdc+gpXs4wsd5qcKHIIdAk2iRT3EaP6fkSZr8mULjSF2XLv3VMU4IxcjIzITEz5eIe7DeQ==
+"@descope/sdk-component-drivers@0.19.2":
+  version "0.19.2"
+  resolved "https://registry.yarnpkg.com/@descope/sdk-component-drivers/-/sdk-component-drivers-0.19.2.tgz#71806ae4ed9dd21bd7171ed8c67e02dddc1a9e4f"
+  integrity sha512-1PbHmTCHVJfa1lFD5Uhcpic/bWNx0zS+vvVna2tyKoxmv7mma+YR3lUNLvOpSvRGNtpyKgOW9mqN3vdbIkYo0g==
   dependencies:
-    "@descope/sdk-helpers" "0.11.1"
+    "@descope/sdk-helpers" "0.12.1"
     tslib "2.8.1"
 
-"@descope/sdk-helpers@0.11.1":
-  version "0.11.1"
-  resolved "https://registry.yarnpkg.com/@descope/sdk-helpers/-/sdk-helpers-0.11.1.tgz#9eef2652439684df19736e58571d8162ce76c59e"
-  integrity sha512-TF2Bq1fZw/vNsKSLrr300NUkyLKd6HxFszj4dhB+bK1QkHjBV5resXcLDUhNQZcYAWZK3a0KhNp+I97LsSwnYg==
+"@descope/sdk-helpers@0.12.1":
+  version "0.12.1"
+  resolved "https://registry.yarnpkg.com/@descope/sdk-helpers/-/sdk-helpers-0.12.1.tgz#7300c978c4065b344ae83114678feb75c50874c7"
+  integrity sha512-3oFZK2jBin7WIRU+MIL8mBVuNGVDoZvuntyt1d53Mtuf33qM8BNsV6fxXR80lSiCs55I2QfSOCQtIcCqbiw+Ng==
   dependencies:
     tslib "2.8.1"
 
-"@descope/sdk-mixins@0.30.1":
-  version "0.30.1"
-  resolved "https://registry.yarnpkg.com/@descope/sdk-mixins/-/sdk-mixins-0.30.1.tgz#74e733b790d495e53eafaae9eaad7627610a6bf6"
-  integrity sha512-ldBL0H/7/lO5PQWnT2m9XYwg+QrfEHF2QD/vfsiJvf3bCdFQQ3LKqVoi3bv+q2ccX2fPLlHQc5+1GZMmm1ubbQ==
+"@descope/sdk-mixins@0.30.4":
+  version "0.30.4"
+  resolved "https://registry.yarnpkg.com/@descope/sdk-mixins/-/sdk-mixins-0.30.4.tgz#bc094a49cc09c9654fbecac99f5b3e27af90e557"
+  integrity sha512-OVEmy0FdaH6f2bdHVMZTXPZFhC+vNB0nQh/o6EIU1dZtsAV1yzszPRjDE9LG7SqpbiUHh29+133LixT/UFAcOA==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
     tslib "2.8.1"
 
-"@descope/tenant-profile-widget@0.11.25":
-  version "0.11.25"
-  resolved "https://registry.yarnpkg.com/@descope/tenant-profile-widget/-/tenant-profile-widget-0.11.25.tgz#4b988b6c7d5f282e1af19019378903ffb48b3728"
-  integrity sha512-gnKc4Zn2Jg24+o8TX4HJyl2rFuROAkdEkiUOlrxMPrN9YIX3Cq5P9Rl/RiRykQCUb/Bg53oPRk54x9pgfJdmQg==
+"@descope/tenant-profile-widget@0.11.32":
+  version "0.11.32"
+  resolved "https://registry.yarnpkg.com/@descope/tenant-profile-widget/-/tenant-profile-widget-0.11.32.tgz#0577ce5a4ef8308c24d51d679a74b7b802deadde"
+  integrity sha512-ZLCkkcSLSDvp2ZT6hGI11BbUDp371ratzdfDCw0bcZiIO9kB98KiS9s0QwG3R/Z9i+W8b74HJZrTGSrLp/V0SA==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-component" "4.8.4"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-component" "4.10.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2352,18 +2352,18 @@
     reselect "5.1.1"
     tslib "2.8.1"
   optionalDependencies:
-    "@descope/core-js-sdk" "2.80.0"
+    "@descope/core-js-sdk" "2.81.0"
 
-"@descope/user-management-widget@0.21.22":
-  version "0.21.22"
-  resolved "https://registry.yarnpkg.com/@descope/user-management-widget/-/user-management-widget-0.21.22.tgz#3d5c9eab9d8040b7891f7ce150eed74079bca34c"
-  integrity sha512-VvDFeHBefIQ6B+unJ9XAcZ7UPl/IdLfuo1ln/wplnC2otc/Hbl7Y4Zu14qCvJPlcc/BqD4N1zk9WlpALkDvxhQ==
+"@descope/user-management-widget@0.22.7":
+  version "0.22.7"
+  resolved "https://registry.yarnpkg.com/@descope/user-management-widget/-/user-management-widget-0.22.7.tgz#c3b2ee96eac5268c1343ea72e6e9aef85d8e3128"
+  integrity sha512-ywstUyWzQJ0A8YOQnrcuwiDYNy7+9c52GV48PmP8+gdsO0ody7T9StB0SDv3F4jD5pfwOm3fiufxIl3Q5bq3gQ==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-component" "4.8.4"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-component" "4.10.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     libphonenumber-js "1.11.17"
@@ -2372,16 +2372,16 @@
     reselect "5.1.1"
     tslib "2.8.1"
 
-"@descope/user-profile-widget@0.21.11":
-  version "0.21.11"
-  resolved "https://registry.yarnpkg.com/@descope/user-profile-widget/-/user-profile-widget-0.21.11.tgz#bed898b4ee99f63c0d1f78f0411f8f7af1c44050"
-  integrity sha512-0eOItzaoPxWMo8hteIrCYkKxMmGCrv4ObCw+UKSD6RgpwC3GplHXdnt2Qqkcz4ZqhWmOl9q25fOjM2L8cjMA8w==
+"@descope/user-profile-widget@0.21.18":
+  version "0.21.18"
+  resolved "https://registry.yarnpkg.com/@descope/user-profile-widget/-/user-profile-widget-0.21.18.tgz#674a2d588e28494c12c05a24259c7dc33952cc27"
+  integrity sha512-gjsSOEFd3NK5Cn/cR/HhV/fs9GU8N0R5O4eaPZrF8BXiVxN2ph4zINyNsDpJG2X7gIeaw8oS2RKXNpdvS9Spjw==
   dependencies:
-    "@descope/sdk-component-drivers" "0.19.1"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-component" "4.8.4"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-component-drivers" "0.19.2"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-component" "4.10.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@reduxjs/toolkit" "^2.0.1"
     immer "^10.0.3"
     redux "5.0.1"
@@ -2389,26 +2389,26 @@
     reselect "5.1.1"
     tslib "2.8.1"
   optionalDependencies:
-    "@descope/core-js-sdk" "2.80.0"
+    "@descope/core-js-sdk" "2.81.0"
 
-"@descope/web-component@4.8.4":
-  version "4.8.4"
-  resolved "https://registry.yarnpkg.com/@descope/web-component/-/web-component-4.8.4.tgz#aa43849ca04c80a873c361044ec4e54afd930a44"
-  integrity sha512-bQ2O1bgBD+9d5VT9oc3MbNyKXIQrZ9uQnJ3JXjDL3WGyMpGSnb1TeB1dyv8dQLiRrZe+w5B5MZwkhh/HKCik6A==
+"@descope/web-component@4.10.4":
+  version "4.10.4"
+  resolved "https://registry.yarnpkg.com/@descope/web-component/-/web-component-4.10.4.tgz#7da48e3f1ca77f9f63a104ab3e49a081ae0f919f"
+  integrity sha512-jhcB818NKjHy4trKS94b0JISwRH5C8dBJWb+0aLBFe2STQE5d7a98LQuAHWc9f/TuseM0B5v7gMDxAejDmZeXg==
   dependencies:
     "@descope/escape-markdown" "0.1.7"
-    "@descope/sdk-helpers" "0.11.1"
-    "@descope/sdk-mixins" "0.30.1"
-    "@descope/web-js-sdk" "1.56.0"
+    "@descope/sdk-helpers" "0.12.1"
+    "@descope/sdk-mixins" "0.30.4"
+    "@descope/web-js-sdk" "1.58.0"
     "@fingerprintjs/fingerprintjs-pro" "3.11.6"
     tslib "2.8.1"
 
-"@descope/web-js-sdk@1.56.0":
-  version "1.56.0"
-  resolved "https://registry.yarnpkg.com/@descope/web-js-sdk/-/web-js-sdk-1.56.0.tgz#debe5b8b7b3e73c9dc185984329085b95f9ccdb4"
-  integrity sha512-GB5RCWYeROrJg2XXAfoL7Su9FNndTcgL0fRtWF1H1NndEnoAXLiNuJKQ8dvphplUErhdqJ4AOxerAn4JYElKXA==
+"@descope/web-js-sdk@1.58.0":
+  version "1.58.0"
+  resolved "https://registry.yarnpkg.com/@descope/web-js-sdk/-/web-js-sdk-1.58.0.tgz#cdf9f2cb37b9c342fa1c503a245f2383445c591a"
+  integrity sha512-07eZpBUXdHdHPZHNFBrBsEg7BlQPRYsLlmmJKuPBVen1LVWZw0G9vQ4m6E1Wf+WQBaglZQHcKXchnvNtw1FMug==
   dependencies:
-    "@descope/core-js-sdk" "2.80.0"
+    "@descope/core-js-sdk" "2.81.0"
     "@fingerprintjs/fingerprintjs-pro" "3.11.6"
     js-cookie "3.0.8"
     jwt-decode "4.0.0"

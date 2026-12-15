@@ -4,16 +4,6 @@
 	"postUpdateOptions": ["yarnDedupeHighest"],
 	"packageRules": [
 		{
-			"description": "Hold below the web-component release that drops cross-origin OAuth popup handoff (descope-js#1571): the hosted page is the popup landing for apps on another origin. Lift once the hosted page is fixed",
-			"matchPackageNames": ["@descope/web-component"],
-			"allowedVersions": "<4.9.0"
-		},
-		{
-			"description": "Hold below the react-sdk releases that bundle web-component 4.9+ (see the rule above)",
-			"matchPackageNames": ["@descope/react-sdk"],
-			"allowedVersions": "<3.6.5"
-		},
-		{
 			"description": "Echo's caddy base through the ECR pull-through cache (read with the self-hosted Renovate's AWS role, like the other ECR images). ECR publishes no release timestamps, so timestamp-optional lets the updates through; a soak age would never count down here",
 			"matchDatasources": ["docker"],
 			"matchPackageNames": [
