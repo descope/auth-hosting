@@ -1,7 +1,13 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useState, CSSProperties } from 'react';
+import React, {
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+	CSSProperties
+} from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -35,6 +41,7 @@ import { projectRegex } from './shared/projectRegex';
 import { getOriginWithBasePath } from './shared/basePath';
 
 const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
+const SSO_QUERY_PARAMS_MAX_AGE_MS = 10 * 60 * 1000;
 
 /// Parse the width & height options allowing amounts like "50%" or "800px"
 const getSizingValue = ({
@@ -101,6 +108,8 @@ const App = () => {
 
 	let ssoAppId = urlParams.get('sso_app_id') || '';
 	ssoAppId = ssoAppRegex.exec(ssoAppId)?.[0] || '';
+	const [storedSsoAppId, setStoredSsoAppId] = useState('');
+	const fedAppId = ssoAppId || storedSsoAppId;
 
 	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
@@ -109,40 +118,55 @@ const App = () => {
 	);
 
 	// Settings from the style fill in for any URL param that is not set
-	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
+	const [styleJson, setStyleJson] = useState<unknown>();
 	const [styleLoaded, setStyleLoaded] = useState(false);
 	useClearPrePaintBg(styleLoaded);
 	useEffect(() => {
 		let active = true;
-		(async () => {
-			const styleJson = await fetchStyleJson({ projectId, styleId });
-			if (!active) return;
-			setStyleLoaded(true);
-			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
+		fetchStyleJson({ projectId, styleId })
+			.then((json) => {
+				if (!active) return;
+				setStyleJson(json);
+				setStyleLoaded(true);
+			})
+			.catch((e) => logger.error('Error loading the style:', e));
+		return () => {
+			active = false;
+		};
+	}, [projectId, styleId]);
 
-			if (!defaultFaviconUrl) return;
-			const favicon = ssoAppId
+	const hostingStyle = useMemo<FlowHostingStyle | undefined>(
+		() => readFlowHostingStyle(styleJson, flavor),
+		[styleJson, flavor]
+	);
+
+	useEffect(() => {
+		if (!styleLoaded || !defaultFaviconUrl) return undefined;
+		let active = true;
+		(async () => {
+			const favicon = fedAppId
 				? await resolveFedAppFaviconUrl({
 						perAppUrl: faviconUrlTemplate
 							.replace('{projectId}', projectId)
-							.replace('{ssoAppId}', ssoAppId),
+							.replace('{ssoAppId}', fedAppId),
 						styleJson,
 						themeFlavor: flavor,
 						defaultFaviconUrl
 					})
 				: flowHostingFaviconFromStyle(styleJson, flavor) || defaultFaviconUrl;
 			if (active) applyFavicon(favicon);
-		})().catch((e) => logger.error('Error loading the style:', e));
+		})().catch((e) => logger.error('Error setting the favicon:', e));
 		return () => {
 			active = false;
 		};
 	}, [
-		projectId,
-		styleId,
+		styleLoaded,
+		styleJson,
+		fedAppId,
 		flavor,
-		ssoAppId,
 		faviconUrlTemplate,
-		defaultFaviconUrl
+		defaultFaviconUrl,
+		projectId
 	]);
 
 	// Palette colors and shadow sizes resolve against the style's own CSS vars,
@@ -168,6 +192,28 @@ const App = () => {
 
 	const flowId =
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
+
+	// The flow web component removes sso_app_id from the URL and keeps it in this
+	// sessionStorage entry (@descope/web-component 4.8.4, oidcSession.ts). It
+	// restores the entry only on a reload within SSO_QUERY_PARAMS_MAX_AGE_MS, but
+	// keeps an older one in the tab, so the same cap is applied here. Its 24h cap
+	// for an entry with an OIDC error redirect is deliberately not mirrored.
+	const onReady = useCallback(() => {
+		if (ssoAppId) return;
+		try {
+			const entry = JSON.parse(
+				sessionStorage.getItem(`dls_sso_query_params_${projectId}_${flowId}`) ||
+					'{}'
+			);
+			if (!(Date.now() - (entry?.ts ?? 0) < SSO_QUERY_PARAMS_MAX_AGE_MS))
+				return;
+			setStoredSsoAppId(
+				ssoAppRegex.exec(entry?.params?.ssoAppId ?? '')?.[0] || ''
+			);
+		} catch (e) {
+			logger.error('Error reading the stored SSO app id:', e);
+		}
+	}, [ssoAppId, projectId, flowId]);
 
 	const debug =
 		urlParams.get('debug') === 'true' || env.DESCOPE_FLOW_DEBUG === 'true';
@@ -298,6 +344,7 @@ const App = () => {
 		styleId,
 		form,
 		client,
+		onReady,
 		onError: (e: CustomEvent<{ errorCode?: string }>) => {
 			// No usable session here. Hand back to the app rather than signing
 			// the user in ourselves - see reportWidgetFlowUnauthenticated.
