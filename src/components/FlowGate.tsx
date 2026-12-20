@@ -7,15 +7,35 @@ import {
 	setWidgetOpenerApproved
 } from '../utils/widgetPopup';
 
+const RETRY_BASE_MS = 2000;
+const RETRY_MAX_DELAY_MS = 20000;
+// Total time spent waiting between retries. With no Retry-After header the
+// waits are 2, 4, 8, 16, 20 and 20 seconds (70 s).
+const RETRY_TOTAL_BUDGET_MS = 75000;
+// A request that gets no answer in this time counts as a network error, so a
+// stalled check never leaves the page blank.
+const REQUEST_TIMEOUT_MS = 10000;
+
+// Retry-After in seconds, or undefined when absent or not a plain number.
+const retryAfterMs = (res: Response): number | undefined => {
+	const seconds = Number(res.headers?.get('Retry-After'));
+	return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+};
+
+type Verdict = 'pending' | 'allowed' | 'blocked';
+
 type FlowGateProps = PropsWithChildren<{
 	baseUrl: string | undefined;
 	projectId: string;
 }>;
 
-// Blocks the flow from rendering when the orchestration service reports the
-// current domain is not approved. The endpoint always returns HTTP 200 with
-// { success, openerApproved }; we fail open on any error so a transient failure
-// never blocks.
+// Waits for the orchestration service to answer whether the current domain is
+// approved before rendering the flow. Only a clear "yes" (2xx with
+// { success: true }) or a failure on our side (network error, 5xx) lets the
+// flow render, so a transient outage never blanks the page. Any other answer
+// shows the error screen. A 429 is retried with backoff for about a minute
+// (honouring Retry-After) and then shows the error screen. When no request is
+// sent (no base URL or project id) the flow renders at once.
 //
 // When this window is a widget popup there is a second question to answer, and
 // it takes two separate checks that each cover the other's blind spot:
@@ -35,7 +55,9 @@ const FlowGate: React.FC<FlowGateProps> = ({
 	projectId,
 	children
 }) => {
-	const [blocked, setBlocked] = useState(false);
+	const [verdict, setVerdict] = useState<Verdict>(
+		baseUrl && projectId ? 'pending' : 'allowed'
+	);
 	const [waitingForOpener, setWaitingForOpener] = useState(() =>
 		Boolean(claimedWidgetOpenerOrigin())
 	);
@@ -76,22 +98,82 @@ const FlowGate: React.FC<FlowGateProps> = ({
 			? confirmWidgetOpener()
 			: Promise.resolve(false);
 
-		fetch(url.toString(), {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${projectId}`,
-				'x-descope-project-id': projectId,
-				// The same header the flow sends, so this asks the question the flow will be
-				// asked: may the auth hosting app run this project's flow?
-				[AUTH_HOSTING_HEADER]: '1'
-			}
-		})
-			.then((res) => (res.ok ? res.json() : undefined))
-			.then(async (body) => {
-				if (active && body && body.success !== true) {
-					setBlocked(true);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let requestTimer: ReturnType<typeof setTimeout> | undefined;
+		const controller = new AbortController();
+		const sleep = (ms: number) =>
+			new Promise<void>((resolve) => {
+				timer = setTimeout(resolve, ms);
+			});
+
+		const check = async (): Promise<{ verdict: Verdict; body?: any }> => {
+			let waited = 0;
+			for (let attempt = 0; ; attempt += 1) {
+				let res: Response;
+				try {
+					requestTimer = setTimeout(
+						() => controller.abort(),
+						REQUEST_TIMEOUT_MS
+					);
+					// eslint-disable-next-line no-await-in-loop
+					res = await fetch(url.toString(), {
+						method: 'POST',
+						signal: controller.signal,
+						headers: {
+							Authorization: `Bearer ${projectId}`,
+							'x-descope-project-id': projectId,
+							// The same header the flow sends, so this asks the question the flow will be
+							// asked: may the auth hosting app run this project's flow?
+							[AUTH_HOSTING_HEADER]: '1'
+						}
+					});
+				} catch {
+					// Network error or timeout: render, the backend still enforces the check.
+					return { verdict: 'allowed' };
+				} finally {
+					clearTimeout(requestTimer);
 				}
-				const trusted = body?.openerApproved === true;
+
+				if (res.status === 429) {
+					const delay = Math.min(
+						retryAfterMs(res) ?? RETRY_BASE_MS * 2 ** attempt,
+						RETRY_MAX_DELAY_MS
+					);
+					if (!active || waited + delay > RETRY_TOTAL_BUDGET_MS) {
+						return { verdict: 'blocked' };
+					}
+					waited += delay;
+					// eslint-disable-next-line no-await-in-loop
+					await sleep(delay);
+					if (!active) return { verdict: 'blocked' };
+				} else if (res.ok) {
+					try {
+						// eslint-disable-next-line no-await-in-loop
+						const body = await res.json();
+						return {
+							verdict: body?.success === true ? 'allowed' : 'blocked',
+							body
+						};
+					} catch {
+						// A 2xx that is not JSON did not come from the domain check.
+						return { verdict: 'blocked' };
+					}
+				} else if (res.status >= 500) {
+					return { verdict: 'allowed' };
+				} else {
+					return { verdict: 'blocked' };
+				}
+			}
+		};
+
+		// Set once the domain check has a verdict, so a later handshake failure cannot turn it
+		// into 'allowed'.
+		let decided = false;
+		check()
+			.then(async (result) => {
+				decided = true;
+				if (active) setVerdict(result.verdict);
+				const trusted = result.body?.openerApproved === true;
 				const real = await handshake;
 				settleOpener(
 					trusted && real,
@@ -101,8 +183,8 @@ const FlowGate: React.FC<FlowGateProps> = ({
 				);
 			})
 			.catch(() => {
-				// Rendering fails open: the backend still enforces the check.
 				// Reporting fails closed: saying nothing is always safe.
+				if (active && !decided) setVerdict('allowed');
 				settleOpener(
 					false,
 					`Could not check the page that opened this one (${openerOrigin}), so the flow will not report back to it.`
@@ -110,14 +192,17 @@ const FlowGate: React.FC<FlowGateProps> = ({
 			});
 		return () => {
 			active = false;
+			clearTimeout(timer);
+			clearTimeout(requestTimer);
+			controller.abort();
 		};
 	}, [baseUrl, projectId]);
 
-	if (blocked) {
+	if (verdict === 'blocked') {
 		return <ErrorScreen />;
 	}
 
-	if (waitingForOpener) {
+	if (verdict === 'pending' || waitingForOpener) {
 		return null;
 	}
 
