@@ -699,8 +699,22 @@ describe('App component', () => {
 
 				beforeEach(() => {
 					Object.defineProperty(window, 'location', {
-						value: { ...window.location, search: '', pathname: '/test' },
+						value: {
+							...window.location,
+							origin: 'http://localhost:3000',
+							href: 'http://localhost:3000/test',
+							search: '',
+							pathname: '/test',
+							hash: ''
+						},
 						writable: true
+					});
+					// jsdom has no navigation timing entries
+					Object.defineProperty(window.performance, 'getEntriesByType', {
+						value: () => [
+							{ type: 'reload', name: 'http://localhost:3000/test' }
+						],
+						configurable: true
 					});
 					serveStyle({
 						light: {
@@ -713,16 +727,29 @@ describe('App component', () => {
 					});
 				});
 
-				afterEach(() => sessionStorage.clear());
+				afterEach(() => {
+					Reflect.deleteProperty(window.performance, 'getEntriesByType');
+					sessionStorage.clear();
+				});
 
 				// The flow web component keeps the removed params under this key
-				const storeEntry = (entry: unknown) =>
+				const storeEntry = (entry: Record<string, unknown>) => {
+					const projectId = 'P1234567890123456789012345678901';
+					const renderedFlowId = env.DESCOPE_FLOW_ID || 'sign-up-or-in';
 					sessionStorage.setItem(
-						`dls_sso_query_params_P1234567890123456789012345678901_${
-							env.DESCOPE_FLOW_ID || 'sign-up-or-in'
-						}`,
-						JSON.stringify(entry)
+						`dls_sso_query_params_${projectId}_${renderedFlowId}`,
+						JSON.stringify({
+							scope: {
+								origin: 'http://localhost:3000',
+								pathname: '/test',
+								hash: '',
+								projectId,
+								flowId: renderedFlowId
+							},
+							...entry
+						})
 					);
+				};
 
 				const appFaviconUrl =
 					'https://example.com/P1234567890123456789012345678901/testSsoAppId/assets/favicon.ico';
@@ -749,7 +776,7 @@ describe('App component', () => {
 					expect(mockFetch).not.toHaveBeenCalledWith(appFaviconUrl);
 				});
 
-				it('should ignore a stored entry older than the flow restores', async () => {
+				it('should ignore a stored entry the flow does not restore', async () => {
 					storeEntry({
 						params: { ssoAppId: 'testSsoAppId' },
 						ts: Date.now() - 11 * 60 * 1000

@@ -5,6 +5,7 @@ import React, {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 	CSSProperties
 } from 'react';
@@ -38,9 +39,9 @@ import {
 } from './utils/flowHostingStyle';
 import { addAuthHostingHeader } from './shared/authHostingHeader';
 import { projectRegex } from './shared/projectRegex';
+import readRestoredSsoAppId from './utils/restoredSsoAppId';
 
 const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
-const SSO_QUERY_PARAMS_MAX_AGE_MS = 10 * 60 * 1000;
 
 /// Parse the width & height options allowing amounts like "50%" or "800px"
 const getSizingValue = ({
@@ -192,26 +193,15 @@ const App = () => {
 	const flowId =
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
 
-	// The flow web component removes sso_app_id from the URL and keeps it in this
-	// sessionStorage entry (@descope/web-component 4.8.4, oidcSession.ts). It
-	// restores the entry only on a reload within SSO_QUERY_PARAMS_MAX_AGE_MS, but
-	// keeps an older one in the tab, so the same cap is applied here. Its 24h cap
-	// for an entry with an OIDC error redirect is deliberately not mirrored.
+	// The flow fires ready again after a restart and keeps the params it restored,
+	// so only the first ready decides.
+	const readyHandled = useRef(false);
 	const onReady = useCallback(() => {
-		if (ssoAppId) return;
-		try {
-			const entry = JSON.parse(
-				sessionStorage.getItem(`dls_sso_query_params_${projectId}_${flowId}`) ||
-					'{}'
-			);
-			if (!(Date.now() - (entry?.ts ?? 0) < SSO_QUERY_PARAMS_MAX_AGE_MS))
-				return;
-			setStoredSsoAppId(
-				ssoAppRegex.exec(entry?.params?.ssoAppId ?? '')?.[0] || ''
-			);
-		} catch (e) {
-			logger.error('Error reading the stored SSO app id:', e);
-		}
+		if (ssoAppId || readyHandled.current) return;
+		readyHandled.current = true;
+		setStoredSsoAppId(
+			ssoAppRegex.exec(readRestoredSsoAppId(projectId, flowId))?.[0] || ''
+		);
 	}, [ssoAppId, projectId, flowId]);
 
 	const debug =
