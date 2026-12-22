@@ -1,7 +1,14 @@
 import { AuthProvider, Descope } from '@descope/react-sdk';
 import { FlowJWTResponse } from '@descope/web-component';
 import clsx from 'clsx';
-import React, { useEffect, useMemo, useState, CSSProperties } from 'react';
+import React, {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	CSSProperties
+} from 'react';
 import './App.css';
 import Done from './components/Done';
 import Welcome from './components/Welcome';
@@ -33,6 +40,7 @@ import {
 import { addAuthHostingHeader } from './shared/authHostingHeader';
 import { projectRegex } from './shared/projectRegex';
 import { getOriginWithBasePath } from './shared/basePath';
+import readRestoredSsoAppId from './utils/restoredSsoAppId';
 
 const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
 
@@ -101,6 +109,8 @@ const App = () => {
 
 	let ssoAppId = urlParams.get('sso_app_id') || '';
 	ssoAppId = ssoAppRegex.exec(ssoAppId)?.[0] || '';
+	const [storedSsoAppId, setStoredSsoAppId] = useState('');
+	const fedAppId = ssoAppId || storedSsoAppId;
 
 	const styleId = urlParams.get('style') || env.DESCOPE_STYLE_ID;
 
@@ -109,40 +119,55 @@ const App = () => {
 	);
 
 	// Settings from the style fill in for any URL param that is not set
-	const [hostingStyle, setHostingStyle] = useState<FlowHostingStyle>();
+	const [styleJson, setStyleJson] = useState<unknown>();
 	const [styleLoaded, setStyleLoaded] = useState(false);
 	useClearPrePaintBg(styleLoaded);
 	useEffect(() => {
 		let active = true;
-		(async () => {
-			const styleJson = await fetchStyleJson({ projectId, styleId });
-			if (!active) return;
-			setStyleLoaded(true);
-			setHostingStyle(readFlowHostingStyle(styleJson, flavor));
+		fetchStyleJson({ projectId, styleId })
+			.then((json) => {
+				if (!active) return;
+				setStyleJson(json);
+				setStyleLoaded(true);
+			})
+			.catch((e) => logger.error('Error loading the style:', e));
+		return () => {
+			active = false;
+		};
+	}, [projectId, styleId]);
 
-			if (!defaultFaviconUrl) return;
-			const favicon = ssoAppId
+	const hostingStyle = useMemo<FlowHostingStyle | undefined>(
+		() => readFlowHostingStyle(styleJson, flavor),
+		[styleJson, flavor]
+	);
+
+	useEffect(() => {
+		if (!styleLoaded || !defaultFaviconUrl) return undefined;
+		let active = true;
+		(async () => {
+			const favicon = fedAppId
 				? await resolveFedAppFaviconUrl({
 						perAppUrl: faviconUrlTemplate
 							.replace('{projectId}', projectId)
-							.replace('{ssoAppId}', ssoAppId),
+							.replace('{ssoAppId}', fedAppId),
 						styleJson,
 						themeFlavor: flavor,
 						defaultFaviconUrl
 					})
 				: flowHostingFaviconFromStyle(styleJson, flavor) || defaultFaviconUrl;
 			if (active) applyFavicon(favicon);
-		})().catch((e) => logger.error('Error loading the style:', e));
+		})().catch((e) => logger.error('Error setting the favicon:', e));
 		return () => {
 			active = false;
 		};
 	}, [
-		projectId,
-		styleId,
+		styleLoaded,
+		styleJson,
+		fedAppId,
 		flavor,
-		ssoAppId,
 		faviconUrlTemplate,
-		defaultFaviconUrl
+		defaultFaviconUrl,
+		projectId
 	]);
 
 	// Palette colors and shadow sizes resolve against the style's own CSS vars,
@@ -168,6 +193,17 @@ const App = () => {
 
 	const flowId =
 		urlParams.get('flow') || env.DESCOPE_FLOW_ID || 'sign-up-or-in';
+
+	// The flow fires ready again after a restart and keeps the params it restored,
+	// so only the first ready decides.
+	const readyHandled = useRef(false);
+	const onReady = useCallback(() => {
+		if (ssoAppId || readyHandled.current) return;
+		readyHandled.current = true;
+		setStoredSsoAppId(
+			ssoAppRegex.exec(readRestoredSsoAppId(projectId, flowId))?.[0] || ''
+		);
+	}, [ssoAppId, projectId, flowId]);
 
 	const debug =
 		urlParams.get('debug') === 'true' || env.DESCOPE_FLOW_DEBUG === 'true';
@@ -302,6 +338,7 @@ const App = () => {
 		styleId,
 		form,
 		client,
+		onReady,
 		onError: (e: CustomEvent<{ errorCode?: string }>) => {
 			// No usable session here. Hand back to the app rather than signing
 			// the user in ourselves - see reportWidgetFlowUnauthenticated.
