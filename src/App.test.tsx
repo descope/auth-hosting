@@ -235,6 +235,28 @@ describe('App component', () => {
 		);
 	});
 
+	test('that passkey_domain search param sets passkeyDomain', async () => {
+		window.location.pathname = `/${packageJson.homepage}/${validProjectId}`;
+		window.location.search = `?flow=${flowId}&passkey_domain=app.example.com`;
+		render(<App />);
+		await waitFor(() =>
+			expect(mockDescope).toHaveBeenCalledWith(
+				expect.objectContaining({ flowId, passkeyDomain: 'app.example.com' })
+			)
+		);
+	});
+
+	test('that passkeyDomain is not set by default', async () => {
+		window.location.pathname = `/${packageJson.homepage}/${validProjectId}`;
+		window.location.search = `?flow=${flowId}`;
+		render(<App />);
+		await waitFor(() =>
+			expect(mockDescope).toHaveBeenCalledWith(
+				expect.objectContaining({ flowId, passkeyDomain: undefined })
+			)
+		);
+	});
+
 	test('that sendSessionToken is off by default', async () => {
 		window.location.pathname = `/${packageJson.homepage}/${validProjectId}`;
 		window.location.search = `?flow=${flowId}`;

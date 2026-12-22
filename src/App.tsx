@@ -242,6 +242,9 @@ const App = () => {
 			? true
 			: undefined;
 
+	// opt-in: the passkey domain (WebAuthn RP ID) for this page, accepted by the server only if the project allows it
+	const passkeyDomain = urlParams.get('passkey_domain') || undefined;
+
 	const theme = (urlParams.get('theme') ||
 		env.DESCOPE_FLOW_THEME) as React.ComponentProps<typeof Descope>['theme'];
 
@@ -328,6 +331,7 @@ const App = () => {
 		flowId,
 		debug,
 		sendSessionToken,
+		passkeyDomain,
 		locale,
 		tenant: tenantId,
 		theme,
