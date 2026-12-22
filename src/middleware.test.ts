@@ -19,12 +19,13 @@ afterAll(() => {
 
 const fakeRequest = (url: string): Request => ({ url }) as unknown as Request;
 
-// Every branch must send the CSP header with this exact value
+// Every branch must send the common headers with these exact values
 const expectHeaders = (expectedHeaders: Record<string, string>) => {
 	expect(mockedNext).toHaveBeenCalledWith({
 		headers: {
 			...expectedHeaders,
-			'Content-Security-Policy': "script-src-attr 'none'"
+			'Content-Security-Policy': "script-src-attr 'none'",
+			'Referrer-Policy': 'strict-origin'
 		}
 	});
 };

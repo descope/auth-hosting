@@ -3,8 +3,12 @@ import { projectRegex } from './src/shared/projectRegex';
 
 const FETCH_TIMEOUT_MS = 2000;
 
-// Disallow inline event handler attributes (onclick="...") on every page.
-const CSP_HEADER = { 'Content-Security-Policy': "script-src-attr 'none'" };
+const COMMON_HEADERS = {
+	// Disallow inline event handler attributes (onclick="...") on every page.
+	'Content-Security-Policy': "script-src-attr 'none'",
+	// The query can hold tokens (client.*), so requests from the page must not repeat it as the referrer.
+	'Referrer-Policy': 'strict-origin'
+};
 
 const middleware = async (request: Request) => {
 	const url = new URL(request.url);
@@ -14,7 +18,7 @@ const middleware = async (request: Request) => {
 	if (!baseUrl) {
 		return next({
 			headers: {
-				...CSP_HEADER,
+				...COMMON_HEADERS,
 				'x-descope-middleware': 'misconfigured',
 				'X-Frame-Options': 'SAMEORIGIN'
 			}
@@ -31,7 +35,7 @@ const middleware = async (request: Request) => {
 	if (!projectId) {
 		return next({
 			headers: {
-				...CSP_HEADER,
+				...COMMON_HEADERS,
 				'x-descope-middleware': 'noProject',
 				'X-Frame-Options': 'SAMEORIGIN'
 			}
@@ -52,7 +56,7 @@ const middleware = async (request: Request) => {
 				// Project explicitly allows iframe embedding — omit X-Frame-Options
 				return next({
 					headers: {
-						...CSP_HEADER,
+						...COMMON_HEADERS,
 						'x-descope-middleware': 'iframeEnabled'
 					}
 				});
@@ -60,7 +64,7 @@ const middleware = async (request: Request) => {
 			// allowAuthHostingIframeEmbedding is false or missing
 			return next({
 				headers: {
-					...CSP_HEADER,
+					...COMMON_HEADERS,
 					'x-descope-middleware': 'iframeDisabled',
 					'X-Frame-Options': 'SAMEORIGIN'
 				}
@@ -69,7 +73,7 @@ const middleware = async (request: Request) => {
 		// Response not ok, treat as failed
 		return next({
 			headers: {
-				...CSP_HEADER,
+				...COMMON_HEADERS,
 				'x-descope-middleware': 'failed',
 				'X-Frame-Options': 'SAMEORIGIN'
 			}
@@ -78,7 +82,7 @@ const middleware = async (request: Request) => {
 		// On error or timeout, return failed status
 		return next({
 			headers: {
-				...CSP_HEADER,
+				...COMMON_HEADERS,
 				'x-descope-middleware': 'failed',
 				'X-Frame-Options': 'SAMEORIGIN'
 			}

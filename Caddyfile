@@ -13,6 +13,9 @@ http:// {
 	log
 	encode gzip
 
+	# The query can hold tokens (client.*), so requests from the page must not repeat it as the referrer
+	header Referrer-Policy "strict-origin"
+
 	handle /login* {
 		# Disallow inline event handler attributes (onclick="...")
 		header Content-Security-Policy "script-src-attr 'none'"
