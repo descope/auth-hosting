@@ -3,7 +3,12 @@
 	auto_https off
 	debug
 	log {
-		format console
+		# The query can hold tokens (client.*), so drop it from the logged URL and referrer
+		format filter {
+			wrap console
+			request>uri regexp "\?.*" "?REDACTED"
+			request>headers>Referer regexp "\?.*" "?REDACTED"
+		}
 		output stdout
 		level info
 	}
