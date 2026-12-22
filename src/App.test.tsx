@@ -21,31 +21,51 @@ const mockAuthProvider = jest.fn();
 // onSuccessRedirectUrl, so a test needs to be able to put one there.
 let mockFlowOutput: Record<string, unknown> = {};
 
-jest.mock('@descope/react-sdk', () => ({
-	...jest.requireActual('@descope/react-sdk'),
-	Descope: ({ onSuccess, ...props }: { onSuccess: (e?: unknown) => void }) => {
-		mockDescope(props);
-		return (
-			<>
-				<button data-testid="descope-button" type="button" onClick={onSuccess}>
-					Descope
-				</button>
-				<button
-					data-testid="descope-button-with-output"
-					type="button"
-					onClick={() => onSuccess({ detail: { flowOutput: mockFlowOutput } })}
-				>
-					Descope with output
-				</button>
-			</>
-		);
-	},
-	AuthProvider: (props: PropsWithChildren<{ [key: string]: string }>) => {
-		const { children } = props;
-		mockAuthProvider(props);
-		return <div>{children}</div>;
-	}
-}));
+jest.mock('@descope/react-sdk', () => {
+	// taken now: beforeEach resets the module registry, and a React copy
+	// required later is not the one that renders this component
+	const { useEffect } = jest.requireActual('react');
+	return {
+		...jest.requireActual('@descope/react-sdk'),
+		Descope: ({
+			onSuccess,
+			...props
+		}: {
+			onSuccess: (e?: unknown) => void;
+			onReady: () => void;
+		}) => {
+			mockDescope(props);
+			// the flow web component fires ready once it renders
+			const { onReady } = props;
+			useEffect(() => onReady(), [onReady]);
+			return (
+				<>
+					<button
+						data-testid="descope-button"
+						type="button"
+						onClick={onSuccess}
+					>
+						Descope
+					</button>
+					<button
+						data-testid="descope-button-with-output"
+						type="button"
+						onClick={() =>
+							onSuccess({ detail: { flowOutput: mockFlowOutput } })
+						}
+					>
+						Descope with output
+					</button>
+				</>
+			);
+		},
+		AuthProvider: (props: PropsWithChildren<{ [key: string]: string }>) => {
+			const { children } = props;
+			mockAuthProvider(props);
+			return <div>{children}</div>;
+		}
+	};
+});
 
 const validProjectId = 'P2Sn0gttY5sY4Zu6WDGAAEJ4VTrv';
 const invalidProjectId = 'P2Qbs5l8F1kD1g2inbBktiCDumm';
@@ -672,6 +692,101 @@ describe('App component', () => {
 					`${contentBase}/P1234567890123456789012345678901/v2-beta/..%2Fx.json`,
 					expect.anything()
 				);
+			});
+
+			describe('after a reload, when the flow already removed sso_app_id from the URL', () => {
+				const hostingFavicon = 'data:image/png;base64,CCCC';
+
+				beforeEach(() => {
+					Object.defineProperty(window, 'location', {
+						value: {
+							...window.location,
+							origin: 'http://localhost:3000',
+							href: 'http://localhost:3000/test',
+							search: '',
+							pathname: '/test',
+							hash: ''
+						},
+						writable: true
+					});
+					// jsdom has no navigation timing entries
+					Object.defineProperty(window.performance, 'getEntriesByType', {
+						value: () => [
+							{ type: 'reload', name: 'http://localhost:3000/test' }
+						],
+						configurable: true
+					});
+					serveStyle({
+						light: {
+							components: {
+								'descope-logo': {
+									host: `--descope-fed-apps-favicon-url:url(${styleFavicon});--descope-flow-hosting-favicon-url:url(${hostingFavicon});`
+								}
+							}
+						}
+					});
+				});
+
+				afterEach(() => {
+					Reflect.deleteProperty(window.performance, 'getEntriesByType');
+					sessionStorage.clear();
+				});
+
+				// The flow web component keeps the removed params under this key
+				const storeEntry = (entry: Record<string, unknown>) => {
+					const projectId = 'P1234567890123456789012345678901';
+					const renderedFlowId = env.DESCOPE_FLOW_ID || 'sign-up-or-in';
+					sessionStorage.setItem(
+						`dls_sso_query_params_${projectId}_${renderedFlowId}`,
+						JSON.stringify({
+							scope: {
+								origin: 'http://localhost:3000',
+								pathname: '/test',
+								hash: '',
+								projectId,
+								flowId: renderedFlowId
+							},
+							...entry
+						})
+					);
+				};
+
+				const appFaviconUrl =
+					'https://example.com/P1234567890123456789012345678901/testSsoAppId/assets/favicon.ico';
+
+				it('should use the app favicon from the flow stored params', async () => {
+					storeEntry({ params: { ssoAppId: 'testSsoAppId' }, ts: Date.now() });
+
+					render(<App />);
+
+					await waitFor(() => expect(headIcon()).toBe(styleFavicon));
+					expect(mockFetch).toHaveBeenCalledWith(appFaviconUrl);
+					const styleFetches = mockFetch.mock.calls.filter(([url]) =>
+						String(url).endsWith('.json')
+					);
+					expect(styleFetches).toHaveLength(1);
+				});
+
+				it('should keep the flow hosting favicon when the stored entry has no app', async () => {
+					storeEntry({ params: {}, ts: Date.now() });
+
+					render(<App />);
+
+					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+					expect(mockFetch).not.toHaveBeenCalledWith(appFaviconUrl);
+				});
+
+				it('should ignore a stored entry the flow does not restore', async () => {
+					storeEntry({
+						params: { ssoAppId: 'testSsoAppId' },
+						ts: Date.now() - 11 * 60 * 1000
+					});
+
+					render(<App />);
+
+					await waitFor(() => expect(headIcon()).toBe(hostingFavicon));
+					expect(mockFetch).not.toHaveBeenCalledWith(appFaviconUrl);
+				});
 			});
 		});
 
