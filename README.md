@@ -68,6 +68,8 @@ These are the different query parameters you can use:
 
 11. `width` & `height` are optional query parameters, controlling the sizing of the flow screen in either pixels or a percentage of the viewport (e.g. `50%`, `1200px`). Any value larger than the screen is clamped down.
 
+> The `bg`, `title`, `width`, `height` and `shadow` query parameters apply only when the style does not set the same setting. A setting in the style takes precedence over its query parameter.
+
 12. `title` query parameter is optional. If provided, it sets the browser tab/document title (e.g. `title=Sign%20in`).
 
 **Using .env**
