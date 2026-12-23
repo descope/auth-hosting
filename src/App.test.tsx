@@ -1710,7 +1710,7 @@ describe('flow hosting settings from the style', () => {
 		});
 	});
 
-	it('takes a setting from the other flavor when this flavor leaves it unset', async () => {
+	it('ignores URL params for a setting only the other flavor sets, without copying it', async () => {
 		atSearch(
 			'?theme=dark&title=From%20URL&bg=https%3A%2F%2Fexample.com%2Fother.png'
 		);
@@ -1724,13 +1724,54 @@ describe('flow hosting settings from the style', () => {
 			}
 		});
 		render(<App />);
-		await waitFor(() => expect(document.title).toBe('Styled'));
+		await styleFetched();
 
 		const app = await screen.findByTestId('app');
-		expect(app).toHaveStyle({ 'background-color': 'blue' });
-		expect(app).not.toHaveStyle({
-			'background-image': 'url("https://example.com/other.png")'
+		expect(app).not.toHaveAttribute('style');
+		expect(document.title).toBe('Descope');
+	});
+
+	it('ignores URL params for settings the default style sets, without applying them', async () => {
+		atSearch(
+			'?style=brand&title=From%20URL&bg=https%3A%2F%2Fexample.com%2Fother.png&width=300px&height=400px'
+		);
+		serveStyles({
+			brand: { light: globalsCss('light', { container: { width: '500px' } }) },
+			theme: {
+				light: globalsCss('light', {
+					title: 'Default title',
+					background: { color: 'blue' }
+				})
+			}
 		});
+		render(<App />);
+		await styleFetched('brand');
+		await styleFetched('theme');
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({
+				width: 'min(500px, 100dvw)',
+				'min-height': 'min(400px, 100dvh)'
+			})
+		);
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
+		expect(document.title).toBe('Descope');
+	});
+
+	it('ignores URL params when the URL style has no settings but the default style does', async () => {
+		atSearch('?style=plain&title=From%20URL');
+		serveStyles({
+			plain: {
+				light: '[data-theme=light]{--descope-colors-primary-main:#006af5}'
+			},
+			theme: { dark: globalsCss('dark', { title: 'Dark only' }) }
+		});
+		render(<App />);
+		await styleFetched('plain');
+		await styleFetched('theme');
+
+		await screen.findByTestId('app');
+		expect(document.title).toBe('Descope');
 	});
 
 	it('keeps the style size when the URL asks for the wide layout', async () => {
@@ -1862,10 +1903,6 @@ describe('flow hosting settings from the style', () => {
 		render(<App />);
 		await styleFetched('brand');
 		await expectDefaultLook();
-		expect(mockFetch).not.toHaveBeenCalledWith(
-			styleUrl('theme'),
-			expect.anything()
-		);
 	});
 
 	it('reads the dark flavor in dark theme', async () => {
@@ -1919,25 +1956,22 @@ describe('flow hosting settings from the style', () => {
 		);
 	});
 
-	it('scopes the other flavor palette to this flavor when this flavor has none', async () => {
+	it('does not show the other flavor background when this flavor has none', async () => {
 		atSearch('?theme=dark');
-		const lightGlobals = globalsCss(
-			'light',
-			{ background: { color: 'var(--descope-colors-primary-main)' } },
-			'--descope-colors-primary-main:#111111;'
-		);
-		serveStyles({ theme: { light: lightGlobals } });
+		serveStyles({
+			theme: {
+				light: globalsCss(
+					'light',
+					{ background: { color: 'var(--descope-colors-primary-main)' } },
+					'--descope-colors-primary-main:#111111;'
+				)
+			}
+		});
 		render(<App />);
+		await styleFetched();
 
-		await waitFor(() =>
-			expect(styleTag()?.textContent).toBe(
-				lightGlobals.replace('[data-theme=light]', '[data-theme=dark]')
-			)
-		);
-		expect(await screen.findByTestId('app')).toHaveAttribute(
-			'data-theme',
-			'dark'
-		);
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
+		expect(styleTag()).toBeNull();
 	});
 
 	it('does not load the palette for a plain color', async () => {
@@ -1956,7 +1990,7 @@ describe('flow hosting settings from the style', () => {
 	it('ignores an unknown shadow preset', async () => {
 		withDefaultStyle({ container: { shadow: 'huge' } });
 		const style = readFlowHostingStyle(
-			await fetchStyleJson({ projectId }),
+			[await fetchStyleJson({ projectId })],
 			'light'
 		);
 		expect(style?.container?.shadow).toBeUndefined();

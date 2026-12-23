@@ -17,7 +17,16 @@ type FlowHostingStyle = {
 	};
 	/** The flavor's CSS vars from the published style, present when a setting references them */
 	styleCss?: string;
+	/** Settings the style sets in some flavor: their URL params do not apply */
+	locked?: Record<FlowHostingSetting, boolean>;
 };
+
+type FlowHostingSetting =
+	| 'title'
+	| 'background'
+	| 'width'
+	| 'height'
+	| 'shadow';
 
 // The flow container's shadow presets (web-components-ui theme/components/container.js), built on
 // the style's shadow size vars. The colors are container component vars, absent from the style globals.
@@ -89,23 +98,34 @@ const tryFetchStyle = async (
 };
 
 /**
- * Downloads the project's published style, or the default style when styleId is empty.
- * A styleId that cannot be loaded falls back to the default style.
- * Resolves undefined when there is no content base or no style can be downloaded.
+ * Downloads the page's style and, when styleId names another style, the project's default style,
+ * in that order. A styleId that cannot be loaded falls back to the default style.
+ * Resolves empty when there is no content base or no style can be downloaded.
  */
-const fetchStyleJson = async ({
+const fetchStyleJsons = async ({
 	projectId,
 	styleId
 }: {
 	projectId: string;
 	styleId?: string;
-}): Promise<unknown> => {
+}): Promise<unknown[]> => {
 	const base = getContentBaseUrl()?.replace(/\/+$/, '');
-	if (!base || !projectId) return undefined;
-	const style = await tryFetchStyle(base, projectId, styleId);
-	if (style !== undefined || !styleId || styleId === 'theme') return style;
-	return tryFetchStyle(base, projectId, undefined);
+	if (!base || !projectId) return [];
+	const named = !!styleId && styleId !== 'theme';
+	const [style, defaultStyle] = await Promise.all([
+		tryFetchStyle(base, projectId, styleId),
+		named ? tryFetchStyle(base, projectId, undefined) : undefined
+	]);
+	return (style === undefined ? [defaultStyle] : [style, defaultStyle]).filter(
+		(json) => json !== undefined
+	);
 };
+
+/** The page's style alone, as fetchStyleJsons resolves it. */
+const fetchStyleJson = async (args: {
+	projectId: string;
+	styleId?: string;
+}): Promise<unknown> => (await fetchStyleJsons(args))[0];
 
 const flavorCss = (styleJson: unknown, flavor: ThemeFlavor) => {
 	const globals = (styleJson as Record<string, { globals?: unknown }>)?.[flavor]
@@ -113,47 +133,73 @@ const flavorCss = (styleJson: unknown, flavor: ThemeFlavor) => {
 	return typeof globals === 'string' ? globals : undefined;
 };
 
-const hasBackground = (style?: FlowHostingStyle) =>
-	!!(style?.background?.color || style?.background?.image);
+const SETTINGS: FlowHostingSetting[] = [
+	'title',
+	'background',
+	'width',
+	'height',
+	'shadow'
+];
+
+const settingValue = (
+	style: FlowHostingStyle | undefined,
+	setting: FlowHostingSetting
+) => {
+	switch (setting) {
+		case 'title':
+			return style?.title;
+		case 'background':
+			return style?.background?.image || style?.background?.color
+				? style.background
+				: undefined;
+		default:
+			return style?.container?.[setting];
+	}
+};
 
 /**
- * The hosted page settings of one style flavor. A setting the flavor leaves unset is taken from
- * the other flavor, so both flavors show the same settings unless one overrides them.
- * Undefined when the style has none, so the page falls back to its URL params and env.
+ * The hosted page settings of the page's style for one flavor. styleJsons holds the page's style
+ * and then, when the page names another style, the project's default style. Only the page's style
+ * and flavor supply values, so no page shows a setting from another flavor or style. A setting that
+ * any flavor of these styles sets is locked: its URL param does not apply.
+ * Undefined when no style has any setting, so the page falls back to its URL params and env.
  */
 const readFlowHostingStyle = (
-	styleJson: unknown,
+	styleJsons: unknown[],
 	flavor: ThemeFlavor
 ): FlowHostingStyle | undefined => {
-	const otherFlavor = flavor === 'dark' ? 'light' : 'dark';
-	const ownCss = flavorCss(styleJson, flavor);
-	const otherCss = flavorCss(styleJson, otherFlavor);
-	const own = ownCss ? parseFlowHostingStyle(ownCss) : undefined;
-	const other = otherCss ? parseFlowHostingStyle(otherCss) : undefined;
-	if (!own && !other) return undefined;
+	const otherFlavor: ThemeFlavor = flavor === 'dark' ? 'light' : 'dark';
+	const parsed = styleJsons.flatMap((json) =>
+		[flavor, otherFlavor].map((f) => {
+			const css = flavorCss(json, f);
+			return css ? parseFlowHostingStyle(css) : undefined;
+		})
+	);
+	if (parsed.every((style) => !style)) return undefined;
+
+	const styleCss = flavorCss(styleJsons[0], flavor);
+	const own = parsed[0];
 	const style: FlowHostingStyle = {
-		title: own?.title ?? other?.title,
-		// color and image are one setting: an image from the other flavor must not cover this one's color
-		background: hasBackground(own) ? own?.background : other?.background,
-		container: {
-			width: own?.container?.width ?? other?.container?.width,
-			height: own?.container?.height ?? other?.container?.height,
-			shadow: own?.container?.shadow ?? other?.container?.shadow
-		}
+		...own,
+		locked: Object.fromEntries(
+			SETTINGS.map((setting) => [
+				setting,
+				parsed.some((s) => settingValue(s, setting) !== undefined)
+			])
+		) as Record<FlowHostingSetting, boolean>
 	};
-	// The page root carries this flavor's data-theme, so the other flavor's vars are re-scoped to it
-	const styleCss =
-		ownCss ??
-		otherCss?.replace(
-			/\[data-theme=(["']?)(?:light|dark)\1\]/g,
-			`[data-theme=$1${flavor}$1]`
-		);
 	// Palette colors and shadow presets are var() references into the style's own CSS vars
 	const usesStyleVars =
 		isPaletteColorRef(style.background?.color) ||
 		!!shadowCss(style.container?.shadow);
-	return usesStyleVars ? { ...style, styleCss } : style;
+	return usesStyleVars && styleCss ? { ...style, styleCss } : style;
 };
 
-export { getContentBaseUrl, fetchStyleJson, readFlowHostingStyle, shadowCss };
+export {
+	getContentBaseUrl,
+	fetchStyleJson,
+	fetchStyleJsons,
+	readFlowHostingStyle,
+	shadowCss
+};
 export type { FlowHostingStyle };
