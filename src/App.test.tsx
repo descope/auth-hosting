@@ -1782,6 +1782,27 @@ describe('flow hosting settings from the style', () => {
 		);
 	});
 
+	it('scopes the other flavor palette to this flavor when this flavor has none', async () => {
+		atSearch('?theme=dark');
+		const lightGlobals = globalsCss(
+			'light',
+			{ background: { color: 'var(--descope-colors-primary-main)' } },
+			'--descope-colors-primary-main:#111111;'
+		);
+		serveStyles({ theme: { light: lightGlobals } });
+		render(<App />);
+
+		await waitFor(() =>
+			expect(styleTag()?.textContent).toBe(
+				lightGlobals.replace('[data-theme=light]', '[data-theme=dark]')
+			)
+		);
+		expect(await screen.findByTestId('app')).toHaveAttribute(
+			'data-theme',
+			'dark'
+		);
+	});
+
 	it('does not load the palette for a plain color', async () => {
 		withDefaultStyle({ background: { color: '#f4f4f4' } });
 		render(<App />);

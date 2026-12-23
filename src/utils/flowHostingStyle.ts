@@ -125,8 +125,9 @@ const readFlowHostingStyle = (
 	styleJson: unknown,
 	flavor: ThemeFlavor
 ): FlowHostingStyle | undefined => {
+	const otherFlavor = flavor === 'dark' ? 'light' : 'dark';
 	const ownCss = flavorCss(styleJson, flavor);
-	const otherCss = flavorCss(styleJson, flavor === 'dark' ? 'light' : 'dark');
+	const otherCss = flavorCss(styleJson, otherFlavor);
 	const own = ownCss ? parseFlowHostingStyle(ownCss) : undefined;
 	const other = otherCss ? parseFlowHostingStyle(otherCss) : undefined;
 	if (!own && !other) return undefined;
@@ -140,7 +141,13 @@ const readFlowHostingStyle = (
 			shadow: own?.container?.shadow ?? other?.container?.shadow
 		}
 	};
-	const styleCss = ownCss ?? otherCss;
+	// The page root carries this flavor's data-theme, so the other flavor's vars are re-scoped to it
+	const styleCss =
+		ownCss ??
+		otherCss?.replace(
+			/\[data-theme=(["']?)(?:light|dark)\1\]/g,
+			`[data-theme=$1${flavor}$1]`
+		);
 	// Palette colors and shadow presets are var() references into the style's own CSS vars
 	const usesStyleVars =
 		isPaletteColorRef(style.background?.color) ||
