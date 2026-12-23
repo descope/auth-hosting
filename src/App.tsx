@@ -56,7 +56,7 @@ const getSizingValue = ({
 	styleValue?: string;
 	envVar: string;
 }) => {
-	const value = urlParams.get(key) ?? styleValue ?? env[envVar];
+	const value = styleValue ?? urlParams.get(key) ?? env[envVar];
 	if (value === undefined) return undefined;
 
 	const size = toViewportSize(value, key);
@@ -182,9 +182,10 @@ const App = () => {
 		return () => el.remove();
 	}, [styleCss]);
 
-	const title = urlParams.get('title') || hostingStyle?.title;
+	// A setting in the style takes precedence over its URL param
+	const title = hostingStyle?.title || urlParams.get('title');
 
-	// Update the document title when provided via the title query param or the style
+	// Update the document title when provided via the style or the title query param
 	useEffect(() => {
 		if (title) {
 			document.title = title;
@@ -215,9 +216,9 @@ const App = () => {
 	const tenantId = urlParams.get('tenant') || env.DESCOPE_TENANT_ID;
 
 	const background = prefixBareHexColor(
-		urlParams.get('bg') ||
-			hostingStyle?.background?.image ||
+		hostingStyle?.background?.image ||
 			hostingStyle?.background?.color ||
+			urlParams.get('bg') ||
 			env.DESCOPE_BG ||
 			env.DESCOPE_BG_COLOR
 	);
@@ -279,21 +280,19 @@ const App = () => {
 	}, [background]);
 
 	const { containerCss, containerClasses } = useMemo(() => {
-		const isWideContainer =
-			urlParams.get('wide') === 'true' ||
-			flowId === 'saml-config' ||
-			flowId === 'sso-config';
+		const isSsoSetupFlow = flowId === 'saml-config' || flowId === 'sso-config';
+		const isWideContainer = urlParams.get('wide') === 'true' || isSsoSetupFlow;
 
+		const stylePreset = hostingStyle?.container?.shadow;
 		const shadowParam = urlParams.get('shadow');
-		const stylePreset =
-			shadowParam === null ? hostingStyle?.container?.shadow : undefined;
 		const shadow =
-			shadowParam !== null ? shadowParam !== 'false' : stylePreset !== 'none';
+			stylePreset !== undefined
+				? stylePreset !== 'none'
+				: shadowParam !== 'false';
 
-		// A style size would turn off the wide layout, which these pages need
-		const styleContainer = isWideContainer
-			? undefined
-			: hostingStyle?.container;
+		// A style size would turn off the wide layout, which the SSO setup pages need.
+		// A URL wide=true keeps the style size, which takes precedence over the URL.
+		const styleContainer = isSsoSetupFlow ? undefined : hostingStyle?.container;
 		const width = getSizingValue({
 			urlParams,
 			key: 'width',
