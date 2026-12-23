@@ -75,9 +75,23 @@ const parseFlowHostingStyle = (css: string): FlowHostingStyle | undefined => {
 	};
 };
 
+const tryFetchStyle = async (
+	base: string,
+	projectId: string,
+	styleId: string | undefined
+): Promise<unknown> => {
+	try {
+		return await fetchStyle(base, projectId, styleId);
+	} catch (e) {
+		logger.error('Error fetching style:', e);
+		return undefined;
+	}
+};
+
 /**
  * Downloads the project's published style, or the default style when styleId is empty.
- * Resolves undefined when there is no content base or the download fails.
+ * A styleId that cannot be loaded falls back to the default style.
+ * Resolves undefined when there is no content base or no style can be downloaded.
  */
 const fetchStyleJson = async ({
 	projectId,
@@ -86,29 +100,54 @@ const fetchStyleJson = async ({
 	projectId: string;
 	styleId?: string;
 }): Promise<unknown> => {
-	const base = getContentBaseUrl();
+	const base = getContentBaseUrl()?.replace(/\/+$/, '');
 	if (!base || !projectId) return undefined;
-	try {
-		return await fetchStyle(base.replace(/\/+$/, ''), projectId, styleId);
-	} catch (e) {
-		logger.error('Error fetching style:', e);
-		return undefined;
-	}
+	const style = await tryFetchStyle(base, projectId, styleId);
+	if (style !== undefined || !styleId || styleId === 'theme') return style;
+	return tryFetchStyle(base, projectId, undefined);
 };
 
+const flavorCss = (styleJson: unknown, flavor: ThemeFlavor) => {
+	const globals = (styleJson as Record<string, { globals?: unknown }>)?.[flavor]
+		?.globals;
+	return typeof globals === 'string' ? globals : undefined;
+};
+
+const hasBackground = (style?: FlowHostingStyle) =>
+	!!(style?.background?.color || style?.background?.image);
+
 /**
- * The hosted page settings of one style flavor.
+ * The hosted page settings of one style flavor. A setting the flavor leaves unset is taken from
+ * the other flavor, so both flavors show the same settings unless one overrides them.
  * Undefined when the style has none, so the page falls back to its URL params and env.
  */
 const readFlowHostingStyle = (
 	styleJson: unknown,
 	flavor: ThemeFlavor
 ): FlowHostingStyle | undefined => {
-	const globals = (styleJson as Record<string, { globals?: unknown }>)?.[flavor]
-		?.globals;
-	const styleCss = typeof globals === 'string' ? globals : undefined;
-	const style = styleCss ? parseFlowHostingStyle(styleCss) : undefined;
-	if (!style) return undefined;
+	const otherFlavor = flavor === 'dark' ? 'light' : 'dark';
+	const ownCss = flavorCss(styleJson, flavor);
+	const otherCss = flavorCss(styleJson, otherFlavor);
+	const own = ownCss ? parseFlowHostingStyle(ownCss) : undefined;
+	const other = otherCss ? parseFlowHostingStyle(otherCss) : undefined;
+	if (!own && !other) return undefined;
+	const style: FlowHostingStyle = {
+		title: own?.title ?? other?.title,
+		// color and image are one setting: an image from the other flavor must not cover this one's color
+		background: hasBackground(own) ? own?.background : other?.background,
+		container: {
+			width: own?.container?.width ?? other?.container?.width,
+			height: own?.container?.height ?? other?.container?.height,
+			shadow: own?.container?.shadow ?? other?.container?.shadow
+		}
+	};
+	// The page root carries this flavor's data-theme, so the other flavor's vars are re-scoped to it
+	const styleCss =
+		ownCss ??
+		otherCss?.replace(
+			/\[data-theme=(["']?)(?:light|dark)\1\]/g,
+			`[data-theme=$1${flavor}$1]`
+		);
 	// Palette colors and shadow presets are var() references into the style's own CSS vars
 	const usesStyleVars =
 		isPaletteColorRef(style.background?.color) ||
