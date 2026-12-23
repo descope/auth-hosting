@@ -1655,8 +1655,10 @@ describe('flow hosting settings from the style', () => {
 		expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' });
 	});
 
-	it('lets each URL param win over the style for its own setting only', async () => {
-		atSearch('?width=300px&title=From%20URL');
+	it('ignores the URL params for the settings the style sets', async () => {
+		atSearch(
+			'?width=300px&height=400px&title=From%20URL&bg=https%3A%2F%2Fexample.com%2Fother.png'
+		);
 		withDefaultStyle({
 			title: 'From style',
 			background: { color: 'blue' },
@@ -1666,25 +1668,136 @@ describe('flow hosting settings from the style', () => {
 
 		await waitFor(async () =>
 			expect(await container()).toHaveStyle({
+				width: 'min(500px, 100dvw)',
+				'min-height': 'min(600px, 100dvh)'
+			})
+		);
+		const app = await screen.findByTestId('app');
+		expect(app).toHaveStyle({ 'background-color': 'blue' });
+		expect(app).not.toHaveStyle({
+			'background-image': 'url("https://example.com/other.png")'
+		});
+		expect(document.title).toBe('From style');
+	});
+
+	it('ignores a URL bg image when the style sets a background image', async () => {
+		atSearch('?bg=https%3A%2F%2Fexample.com%2Fother.png');
+		withDefaultStyle({
+			title: 'Styled',
+			background: { image: 'https://example.com/bg.png' }
+		});
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await screen.findByTestId('app')).toHaveStyle({
+			'background-image': 'url("https://example.com/bg.png")'
+		});
+	});
+
+	it('falls back to the default style when the URL style is missing', async () => {
+		atSearch(
+			'?style=missing&title=From%20URL&bg=https%3A%2F%2Fexample.com%2Fother.png'
+		);
+		withDefaultStyle({ title: 'Styled', background: { color: 'blue' } });
+		render(<App />);
+		await styleFetched('missing');
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		const app = await screen.findByTestId('app');
+		expect(app).toHaveStyle({ 'background-color': 'blue' });
+		expect(app).not.toHaveStyle({
+			'background-image': 'url("https://example.com/other.png")'
+		});
+	});
+
+	it('ignores URL params for a setting only the other flavor sets, without copying it', async () => {
+		atSearch(
+			'?theme=dark&title=From%20URL&bg=https%3A%2F%2Fexample.com%2Fother.png'
+		);
+		serveStyles({
+			theme: {
+				light: globalsCss('light', {
+					title: 'Styled',
+					background: { color: 'blue' }
+				}),
+				dark: '[data-theme=dark]{--descope-colors-primary-main:#006af5}'
+			}
+		});
+		render(<App />);
+		await styleFetched();
+
+		const app = await screen.findByTestId('app');
+		expect(app).not.toHaveAttribute('style');
+		expect(document.title).toBe('Descope');
+	});
+
+	it('ignores URL params for settings the default style sets, without applying them', async () => {
+		atSearch(
+			'?style=brand&title=From%20URL&bg=https%3A%2F%2Fexample.com%2Fother.png&width=300px&height=400px'
+		);
+		serveStyles({
+			brand: { light: globalsCss('light', { container: { width: '500px' } }) },
+			theme: {
+				light: globalsCss('light', {
+					title: 'Default title',
+					background: { color: 'blue' }
+				})
+			}
+		});
+		render(<App />);
+		await styleFetched('brand');
+		await styleFetched('theme');
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({
+				width: 'min(500px, 100dvw)',
+				'min-height': 'min(400px, 100dvh)'
+			})
+		);
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
+		expect(document.title).toBe('Descope');
+	});
+
+	it('ignores URL params when the URL style has no settings but the default style does', async () => {
+		atSearch('?style=plain&title=From%20URL');
+		serveStyles({
+			plain: {
+				light: '[data-theme=light]{--descope-colors-primary-main:#006af5}'
+			},
+			theme: { dark: globalsCss('dark', { title: 'Dark only' }) }
+		});
+		render(<App />);
+		await styleFetched('plain');
+		await styleFetched('theme');
+
+		await screen.findByTestId('app');
+		expect(document.title).toBe('Descope');
+	});
+
+	it('keeps the style size when the URL asks for the wide layout', async () => {
+		atSearch('?wide=true&width=300px');
+		withDefaultStyle({ title: 'Styled', container: { width: '500px' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).toHaveStyle({ width: 'min(500px, 100dvw)' });
+	});
+
+	it('takes each URL param the style leaves unset', async () => {
+		atSearch('?width=300px&title=From%20URL&bg=f4f4f4');
+		withDefaultStyle({ container: { height: '600px' } });
+		render(<App />);
+
+		await waitFor(async () =>
+			expect(await container()).toHaveStyle({
 				width: 'min(300px, 100dvw)',
 				'min-height': 'min(600px, 100dvh)'
 			})
 		);
 		expect(await screen.findByTestId('app')).toHaveStyle({
-			'background-color': 'blue'
-		});
-		expect(document.title).toBe('From URL');
-	});
-
-	it('lets the URL bg win over the style background', async () => {
-		atSearch('?bg=f4f4f4');
-		withDefaultStyle({ title: 'Styled', background: { color: 'blue' } });
-		render(<App />);
-		await waitFor(() => expect(document.title).toBe('Styled'));
-
-		expect(await screen.findByTestId('app')).toHaveStyle({
 			'background-color': '#f4f4f4'
 		});
+		expect(document.title).toBe('From URL');
 	});
 
 	it('turns the shadow off from the style', async () => {
@@ -1697,18 +1810,27 @@ describe('flow hosting settings from the style', () => {
 		expect(await container()).toHaveClass('descope-login-container');
 	});
 
-	it('lets shadow=true in the URL win over a style without shadow', async () => {
+	it('ignores shadow=true in the URL when the style turns the shadow off', async () => {
 		atSearch('?shadow=true');
 		withDefaultStyle({ title: 'Styled', container: { shadow: 'none' } });
+		render(<App />);
+		await waitFor(() => expect(document.title).toBe('Styled'));
+
+		expect(await container()).not.toHaveClass('descope-base-container');
+	});
+
+	it('ignores shadow=false in the URL when the style sets a shadow', async () => {
+		atSearch('?shadow=false');
+		withDefaultStyle({ title: 'Styled', container: { shadow: 'lg' } });
 		render(<App />);
 		await waitFor(() => expect(document.title).toBe('Styled'));
 
 		expect(await container()).toHaveClass('descope-base-container');
 	});
 
-	it('lets shadow=false in the URL win over a style with shadow', async () => {
+	it('takes shadow=false from the URL when the style sets no shadow', async () => {
 		atSearch('?shadow=false');
-		withDefaultStyle({ title: 'Styled', container: { shadow: 'lg' } });
+		withDefaultStyle({ title: 'Styled' });
 		render(<App />);
 		await waitFor(() => expect(document.title).toBe('Styled'));
 
@@ -1781,10 +1903,6 @@ describe('flow hosting settings from the style', () => {
 		render(<App />);
 		await styleFetched('brand');
 		await expectDefaultLook();
-		expect(mockFetch).not.toHaveBeenCalledWith(
-			styleUrl('theme'),
-			expect.anything()
-		);
 	});
 
 	it('reads the dark flavor in dark theme', async () => {
@@ -1838,6 +1956,24 @@ describe('flow hosting settings from the style', () => {
 		);
 	});
 
+	it('does not show the other flavor background when this flavor has none', async () => {
+		atSearch('?theme=dark');
+		serveStyles({
+			theme: {
+				light: globalsCss(
+					'light',
+					{ background: { color: 'var(--descope-colors-primary-main)' } },
+					'--descope-colors-primary-main:#111111;'
+				)
+			}
+		});
+		render(<App />);
+		await styleFetched();
+
+		expect(await screen.findByTestId('app')).not.toHaveAttribute('style');
+		expect(styleTag()).toBeNull();
+	});
+
 	it('does not load the palette for a plain color', async () => {
 		withDefaultStyle({ background: { color: '#f4f4f4' } });
 		render(<App />);
@@ -1854,7 +1990,7 @@ describe('flow hosting settings from the style', () => {
 	it('ignores an unknown shadow preset', async () => {
 		withDefaultStyle({ container: { shadow: 'huge' } });
 		const style = readFlowHostingStyle(
-			await fetchStyleJson({ projectId }),
+			[await fetchStyleJson({ projectId })],
 			'light'
 		);
 		expect(style?.container?.shadow).toBeUndefined();

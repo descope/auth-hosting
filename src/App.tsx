@@ -32,7 +32,7 @@ import {
 	resolveThemeFlavor
 } from './utils/favicon';
 import {
-	fetchStyleJson,
+	fetchStyleJsons,
 	readFlowHostingStyle,
 	FlowHostingStyle,
 	shadowCss
@@ -46,17 +46,17 @@ const ssoAppRegex = /^[a-zA-Z0-9\-_]{1,30}$/;
 
 /// Parse the width & height options allowing amounts like "50%" or "800px"
 const getSizingValue = ({
-	urlParams,
+	urlValue,
 	key,
 	styleValue,
 	envVar
 }: {
-	urlParams: URLSearchParams;
+	urlValue: string | null;
 	key: 'width' | 'height';
 	styleValue?: string;
 	envVar: string;
 }) => {
-	const value = urlParams.get(key) ?? styleValue ?? env[envVar];
+	const value = styleValue ?? urlValue ?? env[envVar];
 	if (value === undefined) return undefined;
 
 	const size = toViewportSize(value, key);
@@ -119,15 +119,16 @@ const App = () => {
 	);
 
 	// Settings from the style fill in for any URL param that is not set
-	const [styleJson, setStyleJson] = useState<unknown>();
+	const [styleJsons, setStyleJsons] = useState<unknown[]>([]);
+	const styleJson = styleJsons[0];
 	const [styleLoaded, setStyleLoaded] = useState(false);
 	useClearPrePaintBg(styleLoaded);
 	useEffect(() => {
 		let active = true;
-		fetchStyleJson({ projectId, styleId })
-			.then((json) => {
+		fetchStyleJsons({ projectId, styleId })
+			.then((jsons) => {
 				if (!active) return;
-				setStyleJson(json);
+				setStyleJsons(jsons);
 				setStyleLoaded(true);
 			})
 			.catch((e) => logger.error('Error loading the style:', e));
@@ -137,8 +138,8 @@ const App = () => {
 	}, [projectId, styleId]);
 
 	const hostingStyle = useMemo<FlowHostingStyle | undefined>(
-		() => readFlowHostingStyle(styleJson, flavor),
-		[styleJson, flavor]
+		() => readFlowHostingStyle(styleJsons, flavor),
+		[styleJsons, flavor]
 	);
 
 	useEffect(() => {
@@ -182,9 +183,18 @@ const App = () => {
 		return () => el.remove();
 	}, [styleCss]);
 
-	const title = urlParams.get('title') || hostingStyle?.title;
+	// A setting the style sets takes precedence over its URL param, in every flavor
+	const locked = hostingStyle?.locked;
+	const styleableParam = useCallback(
+		(key: string, setting: keyof NonNullable<typeof locked>) =>
+			// Until the style loads it is not known which settings it locks
+			!styleLoaded || locked?.[setting] ? null : urlParams.get(key),
+		[styleLoaded, locked, urlParams]
+	);
 
-	// Update the document title when provided via the title query param or the style
+	const title = hostingStyle?.title || styleableParam('title', 'title');
+
+	// Update the document title when provided via the style or the title query param
 	useEffect(() => {
 		if (title) {
 			document.title = title;
@@ -215,9 +225,9 @@ const App = () => {
 	const tenantId = urlParams.get('tenant') || env.DESCOPE_TENANT_ID;
 
 	const background = prefixBareHexColor(
-		urlParams.get('bg') ||
-			hostingStyle?.background?.image ||
+		hostingStyle?.background?.image ||
 			hostingStyle?.background?.color ||
+			styleableParam('bg', 'background') ||
 			env.DESCOPE_BG ||
 			env.DESCOPE_BG_COLOR
 	);
@@ -279,29 +289,27 @@ const App = () => {
 	}, [background]);
 
 	const { containerCss, containerClasses } = useMemo(() => {
-		const isWideContainer =
-			urlParams.get('wide') === 'true' ||
-			flowId === 'saml-config' ||
-			flowId === 'sso-config';
+		const isSsoSetupFlow = flowId === 'saml-config' || flowId === 'sso-config';
+		const isWideContainer = urlParams.get('wide') === 'true' || isSsoSetupFlow;
 
-		const shadowParam = urlParams.get('shadow');
-		const stylePreset =
-			shadowParam === null ? hostingStyle?.container?.shadow : undefined;
+		const stylePreset = hostingStyle?.container?.shadow;
+		const shadowParam = styleableParam('shadow', 'shadow');
 		const shadow =
-			shadowParam !== null ? shadowParam !== 'false' : stylePreset !== 'none';
+			stylePreset !== undefined
+				? stylePreset !== 'none'
+				: shadowParam !== 'false';
 
-		// A style size would turn off the wide layout, which these pages need
-		const styleContainer = isWideContainer
-			? undefined
-			: hostingStyle?.container;
+		// A style size would turn off the wide layout, which the SSO setup pages need.
+		// A URL wide=true keeps the style size, which takes precedence over the URL.
+		const styleContainer = isSsoSetupFlow ? undefined : hostingStyle?.container;
 		const width = getSizingValue({
-			urlParams,
+			urlValue: styleableParam('width', 'width'),
 			key: 'width',
 			styleValue: styleContainer?.width,
 			envVar: 'REACT_APP_FLOW_WIDTH'
 		});
 		const height = getSizingValue({
-			urlParams,
+			urlValue: styleableParam('height', 'height'),
 			key: 'height',
 			styleValue: styleContainer?.height,
 			envVar: 'REACT_APP_FLOW_HEIGHT'
@@ -323,7 +331,7 @@ const App = () => {
 		};
 
 		return { containerCss: css, containerClasses: classes };
-	}, [urlParams, flowId, hostingStyle]);
+	}, [urlParams, flowId, hostingStyle, styleableParam]);
 
 	const client = useMemo(() => getClientParams(urlParams), [urlParams]);
 
