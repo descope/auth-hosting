@@ -22,11 +22,7 @@ type FlowHostingStyle = {
 };
 
 type FlowHostingSetting =
-	| 'title'
-	| 'background'
-	| 'width'
-	| 'height'
-	| 'shadow';
+	'title' | 'background' | 'width' | 'height' | 'shadow';
 
 // The flow container's shadow presets (web-components-ui theme/components/container.js), built on
 // the style's shadow size vars. The colors are container component vars, absent from the style globals.
