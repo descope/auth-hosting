@@ -144,7 +144,7 @@ jobs:
         run: aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 601853031418.dkr.ecr.us-east-1.amazonaws.com
       - name: Extract metadata for the Docker image
         id: meta
-        uses: descope/.github/.github/actions/docker/metadata@9dff9abb0e48e67f39e451ff9f14bd5b5912d510 # main
+        uses: descope/.github/.github/actions/docker/metadata@29f74e7f49573fcccb7c5911890c0dd5a9dadda7 # main
         with:
           images: |
             ghcr.io/descope/${{ env.IMAGE_NAME }}
