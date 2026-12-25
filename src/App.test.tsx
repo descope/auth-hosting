@@ -74,6 +74,12 @@ const flowId = 'test';
 const debug = true;
 
 const mockFetch = jest.fn();
+// Default answer for every fetch: the domain check passes.
+const domainApproved = {
+	ok: true,
+	status: 200,
+	json: async () => ({ success: true })
+};
 global.fetch = mockFetch;
 
 describe('App component', () => {
@@ -99,7 +105,7 @@ describe('App component', () => {
 	beforeEach(() => {
 		jest.resetModules();
 		mockFetch.mockReset();
-		mockFetch.mockResolvedValue({ ok: false });
+		mockFetch.mockResolvedValue(domainApproved);
 		delete env.REACT_APP_DESCOPE_BASE_URL;
 		delete env.REACT_APP_USE_ORIGIN_BASE_URL;
 		env.DESCOPE_PROJECT_ID = '';
@@ -1238,7 +1244,7 @@ describe('opened as a widget popup', () => {
 		jest.clearAllMocks();
 		// FlowGate checks the domain before rendering the flow; clearAllMocks
 		// wipes the shared fetch mock, so re-arm it as the outer suite does.
-		mockFetch.mockResolvedValue({ ok: false });
+		mockFetch.mockResolvedValue(domainApproved);
 		env.REACT_APP_DESCOPE_BASE_URL = baseUrl;
 		window.name = '';
 		Object.defineProperty(window, 'opener', {
