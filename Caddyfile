@@ -3,7 +3,12 @@
 	auto_https off
 	debug
 	log {
-		format console
+		# The query can hold tokens (client.*), so drop it from the logged URL and referrer
+		format filter {
+			wrap console
+			request>uri regexp "\?.*" "?REDACTED"
+			request>headers>Referer regexp "\?.*" "?REDACTED"
+		}
 		output stdout
 		level info
 	}
@@ -12,6 +17,9 @@
 http:// {
 	log
 	encode gzip
+
+	# The query can hold tokens (client.*), so requests from the page must not repeat it as the referrer
+	header Referrer-Policy "strict-origin"
 
 	handle /login* {
 		# Disallow inline event handler attributes (onclick="...")
