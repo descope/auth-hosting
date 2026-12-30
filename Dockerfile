@@ -33,7 +33,7 @@ RUN caddy validate --config /etc/caddy/Caddyfile && \
 # Echo's FIPS caddy (OpenSSL 3.0 FIPS provider, CMVP #4985), the -mini variant: no shell, caddy on PATH, nonroot user.
 # Pulled through the DevOps account's ECR pull-through cache (echo/ prefix, us-east-1), which CI is already logged into.
 # Pinned by digest: Echo rebuilds the tag in place, Renovate moves the digest (and the tag when a new caddy ships).
-FROM ${ECHO_MIRROR}/caddyserver-caddy-fips:2.11.9-mini@sha256:06bcdb2a618fddc5ea0f4447b97d3fdc557f83ecd0808064d16073297265c6a8 AS production
+FROM ${ECHO_MIRROR}/caddyserver-caddy-fips:2.11.9-mini@sha256:fd01d0d948c6e5d4a62c8622f05c8e41087942b2e97d6aa6c4b482069492b82c AS production
 
 ENV PORT=8080
 ENV WWW_ROOT=/www
