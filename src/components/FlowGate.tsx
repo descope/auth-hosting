@@ -1,6 +1,7 @@
 import React, { PropsWithChildren, useEffect, useState } from 'react';
 import ErrorScreen from '../Error';
 import { AUTH_HOSTING_HEADER } from '../shared/authHostingHeader';
+import { isInMobileSdk, waitForMobileSdk } from '../utils/mobileSdk';
 import {
 	claimedWidgetOpenerOrigin,
 	confirmWidgetOpener,
@@ -16,6 +17,10 @@ type FlowGateProps = PropsWithChildren<{
 // current domain is not approved. The endpoint always returns HTTP 200 with
 // { success, openerApproved }; we fail open on any error so a transient failure
 // never blocks.
+//
+// The one refusal that depends on where the page runs is that of an anonymous
+// project nobody claimed yet: the answer then also has allowedInMobileApp, and
+// the flow is shown only inside an app with a Descope mobile SDK.
 //
 // When this window is a widget popup there is a second question to answer, and
 // it takes two separate checks that each cover the other's blind spot:
@@ -39,6 +44,7 @@ const FlowGate: React.FC<FlowGateProps> = ({
 	const [waitingForOpener, setWaitingForOpener] = useState(() =>
 		Boolean(claimedWidgetOpenerOrigin())
 	);
+	const [waitingForMobileSdk, setWaitingForMobileSdk] = useState(false);
 
 	useEffect(() => {
 		let active = true;
@@ -89,7 +95,16 @@ const FlowGate: React.FC<FlowGateProps> = ({
 			.then((res) => (res.ok ? res.json() : undefined))
 			.then(async (body) => {
 				if (active && body && body.success !== true) {
-					setBlocked(true);
+					if (body.allowedInMobileApp !== true) {
+						setBlocked(true);
+					} else if (!isInMobileSdk()) {
+						setWaitingForMobileSdk(true);
+						waitForMobileSdk().then((found) => {
+							if (!active) return;
+							setBlocked(!found);
+							setWaitingForMobileSdk(false);
+						});
+					}
 				}
 				const trusted = body?.openerApproved === true;
 				const real = await handshake;
@@ -117,7 +132,7 @@ const FlowGate: React.FC<FlowGateProps> = ({
 		return <ErrorScreen />;
 	}
 
-	if (waitingForOpener) {
+	if (waitingForOpener || waitingForMobileSdk) {
 		return null;
 	}
 
