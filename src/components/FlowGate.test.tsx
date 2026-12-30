@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import FlowGate from './FlowGate';
 
@@ -21,14 +21,26 @@ const pass = (ms: number) =>
 		jest.advanceTimersByTime(ms);
 	});
 
-const renderGate = async (answer: Record<string, unknown>) => {
-	mockFetch.mockResolvedValue({ ok: true, json: async () => answer });
+const onMount = jest.fn();
+const Flow = () => {
+	useEffect(() => {
+		onMount();
+	}, []);
+	return <div data-testid="flow" />;
+};
+
+const renderFlow = async () => {
 	render(
 		<FlowGate baseUrl="https://api.descope.test" projectId="P123">
-			<div data-testid="flow" />
+			<Flow />
 		</FlowGate>
 	);
 	await pass(0);
+};
+
+const renderGate = async (answer: Record<string, unknown>) => {
+	mockFetch.mockResolvedValue({ ok: true, json: async () => answer });
+	await renderFlow();
 };
 
 const expectFlow = () => {
@@ -48,6 +60,7 @@ describe('FlowGate', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
 		mockFetch.mockReset();
+		onMount.mockReset();
 		window.name = '';
 		setBridge();
 	});
@@ -68,6 +81,48 @@ describe('FlowGate', () => {
 			expectFlow();
 			expect(jest.getTimerCount()).toBe(0);
 		});
+
+		it('mounts the flow once, before the answer, and keeps it', async () => {
+			let answer: (res: unknown) => void = () => {};
+			mockFetch.mockReturnValue(
+				new Promise((resolve) => {
+					answer = resolve;
+				})
+			);
+			await renderFlow();
+			expect(onMount).toHaveBeenCalledTimes(1);
+			const flow = screen.getByTestId('flow');
+
+			answer({ ok: true, json: async () => ({ success: true }) });
+			await pass(0);
+			await pass(5000);
+			expect(screen.getByTestId('flow')).toBe(flow);
+			expect(onMount).toHaveBeenCalledTimes(1);
+		});
+
+		it('keeps the flow when the request fails', async () => {
+			mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+			await renderFlow();
+			await pass(5000);
+			expectFlow();
+			expect(onMount).toHaveBeenCalledTimes(1);
+		});
+
+		// the body says no, so this fails if the status is not looked at
+		it.each([[403], [500], [503]])(
+			'keeps the flow on an HTTP %i answer',
+			async (status) => {
+				mockFetch.mockResolvedValue({
+					ok: false,
+					status,
+					json: async () => ({ success: false })
+				});
+				await renderFlow();
+				await pass(5000);
+				expectFlow();
+				expect(onMount).toHaveBeenCalledTimes(1);
+			}
+		);
 
 		// also the answer of a backend that does not know the field yet
 		it('blocks at once when it is refused', async () => {
